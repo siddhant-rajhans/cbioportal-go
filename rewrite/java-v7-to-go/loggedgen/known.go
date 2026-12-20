@@ -56,6 +56,13 @@ func clinicalTableSortValues(q url.Values) string {
 	return sortValuesOptions(spec, "Java orders by the sort value only; which of the tied samples fill the page is unspecified")(q)
 }
 
+// mutationPositionSorts are the sortBy values of a mutation list whose
+// values many mutations share, such as a gene or a hotspot position.
+var mutationPositionSorts = map[string]bool{
+	"entrezGeneId": true, "proteinPosStart": true, "proteinPosEnd": true,
+	"startPosition": true, "endPosition": true,
+}
+
 func pathIs(re string) func(string) bool {
 	r := regexp.MustCompile(re)
 	return r.MatchString
@@ -666,9 +673,9 @@ var expectations = []expectation{
 		options: `known-if-same-shape="Java orders a profile's mutations by profile, sample and gene only (MutationMapper); which of a sample's mutations in one gene fall on a page at its boundary follows ClickHouse's unstable sort; the pages have the same number of mutations and the same fields"`,
 	}, {
 		match: func(m, p string, q url.Values, b string) bool {
-			return isListMutations(p) && paged(q) && q.Get("sortBy") == "entrezGeneId"
+			return isListMutations(p) && paged(q) && mutationPositionSorts[q.Get("sortBy")]
 		},
-		optionsFor: sortValuesOptions("entrezGeneId", "Java orders a profile's mutations by the gene only; which of a gene's mutations at a page boundary fall on the page is unspecified"),
+		optionsFor: sortValuesOptions("%s", "Java orders a profile's mutations by the sort value only; which of the mutations that tie at a page boundary fall on the page is unspecified"),
 	},
 	{
 		match: func(m, p string, q url.Values, b string) bool {
