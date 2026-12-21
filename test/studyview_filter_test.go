@@ -91,6 +91,37 @@ func TestContractFilterGeneMutation(t *testing.T) {
 	wantEq(t, filteredCount(t, f), 4)
 }
 
+func TestContractFilterStructuralVariantPairs(t *testing.T) {
+	requireAPI(t)
+	type query = map[string]any
+	pair := func(left, right string) query {
+		return query{"gene1Query": query{"hugoSymbol": left}, "gene2Query": query{"hugoSymbol": right}}
+	}
+	profile := "study_es_0_structural_variants"
+	count := func(groups ...[]query) int {
+		return filteredCount(t, es0(query{"structuralVariantFilters": []query{{
+			"molecularProfileIds": []string{profile},
+			"structVarQueries":    groups,
+		}}}))
+	}
+	// Both partners must be on the same event, in the requested order.
+	eml := pair("EML4", "ALK")
+	wantEq(t, count([]query{eml}), 2)
+	wantEq(t, count([]query{pair("ALK", "EML4")}), 0)
+	// One sample has both EML4::ALK and TMPRSS2::ERG, but no EML4::ERG.
+	wantEq(t, count([]query{pair("EML4", "ERG")}), 0)
+	wantEq(t, count([]query{pair("SND1", "BRAF"), pair("AGK", "BRAF")}), 14)
+	wantEq(t, count([]query{eml}, []query{pair("TTN", "ALK")}), 1)
+	wantEq(t, count([]query{pair("BRAF", "-")}), 1)
+	wantEq(t, count([]query{{"gene1Query": query{"specialValue": "ANY_GENE"}, "gene2Query": query{"entrezId": 238}}}), 2)
+	eml["includeUnknownOncogenicity"] = false
+	wantEq(t, count([]query{eml}), 1)
+	eml["includeSomatic"] = false
+	wantEq(t, count([]query{eml}), 0)
+	profile = "study_es_0_mutations"
+	wantEq(t, count([]query{pair("EML4", "ALK")}), 0)
+}
+
 func TestContractFilterGeneCnaAmp(t *testing.T) {
 	requireAPI(t)
 	f := es0(map[string]any{"geneFilters": []map[string]any{{
