@@ -100,6 +100,30 @@ func TestContractFilterGeneCnaAmp(t *testing.T) {
 	wantEq(t, filteredCount(t, f), 7)
 }
 
+// A gene selection keeps the status used when the row was selected, even
+// when the current table shows all mutations. One BRCA1 sample has both.
+func TestContractFilterGeneMutationStatus(t *testing.T) {
+	requireAPI(t)
+	count := func(profile string, queries ...map[string]any) int {
+		t.Helper()
+		return filteredCount(t, es0(map[string]any{"geneFilters": []map[string]any{{
+			"molecularProfileIds": []string{"study_es_0_" + profile},
+			"geneQueries":         [][]map[string]any{queries},
+		}}}))
+	}
+	germline := map[string]any{"hugoGeneSymbol": "BRCA1", "includeSomatic": false, "includeUnknownStatus": false}
+	somatic := map[string]any{"hugoGeneSymbol": "BRCA1", "includeGermline": false, "includeUnknownStatus": false}
+	unknown := map[string]any{"hugoGeneSymbol": "BRCA2", "includeGermline": false, "includeSomatic": false}
+	wantEq(t, count("mutations", germline), 1)
+	wantEq(t, count("mutations", somatic), 4)
+	wantEq(t, count("mutations", unknown), 0)
+	wantEq(t, count("mutations", germline, unknown), 1)
+
+	// The UI sends the same flags for a copy-number selection.
+	amp := map[string]any{"hugoGeneSymbol": "ERCC5", "alterations": []string{"AMP"}, "includeUnknownStatus": false}
+	wantEq(t, count("gistic", amp), 7)
+}
+
 // A gene query with several alterations selects the samples that have one of
 // them in that gene. Java renders `gene = X AND (cna = a) OR (cna = b)`, so
 // every alteration after the first matches any gene.

@@ -84,6 +84,7 @@ type svGeneFilter struct {
 }
 
 type svGeneFilterQuery struct {
+	core.AlterationFilter
 	HugoGeneSymbol string   `json:"hugoGeneSymbol"`
 	Alterations    []string `json:"alterations"`
 }
@@ -287,6 +288,11 @@ func (c filterCompiler) geneFilters(filters []svGeneFilter) []string {
 			var ors []string
 			for _, q := range queries {
 				cond := "hugo_gene_symbol = " + c.a.Str(q.HugoGeneSymbol)
+				// Each selected gene keeps the mutation status from when its
+				// row was selected. Other event types have no such restriction.
+				if status := (AlterationSQL{q.AlterationFilter, c.a}).statusClause(); status != "" {
+					cond += " AND (variant_type != 'mutation' OR " + status + ")"
+				}
 				var codes []string
 				for _, a := range q.Alterations {
 					if code, ok := cnaCodes[a]; ok {
