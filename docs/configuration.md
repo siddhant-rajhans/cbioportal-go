@@ -231,6 +231,7 @@ environment variables:
 | `AUTH_JWT_SECRET` | The HS256 secret used to check bearer tokens. |
 | `PUBLISHER_API_KEY` | The key needed to publish or unpublish a virtual study through `/api/public_virtual_studies`. The `session.endpoint.publisher-api-key` property sets it too. |
 | `SESSION_SERVICE_URL`, `SESSION_SERVICE_USER`, `SESSION_SERVICE_PASSWORD` | The address of a cBioPortal session service, and its user name and password. They are used when the `session.service.*` properties are not set. See [Sessions](#sessions). |
+| `SESSION_MONGO_URI`, `SESSION_MONGO_DATABASE`, `SESSION_MONGO_SOURCE` | The address of the session service's MongoDB database, the database name and the portal name, for storing sessions there directly. They are used when the `session.mongo.*` properties are not set. See [Sessions](#sessions). |
 | `CBIOPORTAL_PPROF_ADDR` | An address, such as `127.0.0.1:6060`, where the server serves Go's profiling pages (`net/http/pprof`). |
 
 These two commands do the same thing:
@@ -857,7 +858,7 @@ with the secret in `CBIOPORTAL_LOGIN_GOOGLE_CLIENT_SECRET`.
 Sessions here are things users save: virtual studies, groups, comparison
 and results-view sessions, page settings, custom data and gene lists. They
 use `/api/session/…` and `/api/public_virtual_studies`. go can keep them in
-one of two stores:
+one of three stores:
 
 - **The built-in store** (the default). It keeps sessions in the server's
   memory, or in the JSON file named by `SESSION_STORE_FILE`. It works for
@@ -880,6 +881,39 @@ one of two stores:
   `SESSION_SERVICE_PASSWORD` do the same. `SESSION_STORE_FILE` is then not
   used. The startup log names the store, such as
   `sessions: session service http://…`. It never shows the password.
+- **The session service's MongoDB database**, read and written directly, so
+  no session service needs to run:
+
+  ```properties
+  session.mongo.uri=mongodb://user:pass@session-mongo:27017/session_service
+  # optional: the database, when the URI does not name one (default session_service)
+  session.mongo.database=session_service
+  # optional: the portal name, the last part of the session service URL (default public_portal)
+  session.mongo.source=public_portal
+  ```
+
+  go stores sessions exactly as the session service does: one collection per
+  session type, the same fields, and the same unique index. So the session
+  service and go can use the same database, at the same time or one after
+  the other. Links saved through either keep working in both. The
+  environment variables `SESSION_MONGO_URI`, `SESSION_MONGO_DATABASE` and
+  `SESSION_MONGO_SOURCE` do the same as the properties. The startup log
+  names the store and never shows the password.
+
+When more than one store is set up, go uses the first of these: the session
+service (`session.service.url`), then MongoDB (`session.mongo.uri`), then the
+built-in store.
+
+With MongoDB, go works like the session service:
+
+- New sessions get a MongoDB id. Saving data that is already stored answers
+  the existing session's id.
+- The searches for a user's own items are the session service's searches,
+  described below.
+- Each session has a `checksum` of its data, which finds identical data. go
+  computes it differently from the session service. So if go and the
+  session service each save the same data once, it is kept twice. Both can
+  still read and change either copy.
 
 With the session service, go sends requests to it the same way the Java
 backend does (its `SessionServiceController`):

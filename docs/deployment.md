@@ -85,9 +85,9 @@ The API container uses the settings described in
 - `CBIOPORTAL_DB`, `CBIOPORTAL_RAW_DB` and `CBIOPORTAL_REF_DB`, the three
   databases it reads.
 - Saved sessions (virtual studies, shared links): `SESSION_STORE_FILE` on a
-  persistent volume. With more than one copy of the server, use cBioPortal's
-  session service instead (`SESSION_SERVICE_URL`, see
-  [Sessions](configuration.md#sessions)).
+  persistent volume. With more than one copy of the server, use a MongoDB
+  database (`SESSION_MONGO_URI`) or cBioPortal's session service
+  (`SESSION_SERVICE_URL`), see [Sessions](configuration.md#sessions).
 - With login turned on (`authenticate=oauth2` or `optional_oauth2`) and more
   than one copy of the server, keep login sessions in Redis
   (`spring.session.store-type=redis`, see
