@@ -604,6 +604,10 @@ type StructuralVariantCount struct {
 	UniqueEventKey        string    `json:"uniqueEventKey"`
 }
 
+// The pair table and its selection must apply the same annotation rules.
+const svEventsSQL = "SELECT *, cbp_driver AS driver_filter, cbp_driver_tiers AS driver_tiers_filter, sv_status AS mutation_status " +
+	"FROM (" + molecular.SVResolvedSQL + ")"
+
 // svCountsFetch serves POST /api/structuralvariant-counts/fetch: structural
 // variants of the filtered samples counted per (gene1, gene2) pair under the
 // alteration filter's driver and status settings. A pair's profiled count is
@@ -625,8 +629,7 @@ func (s Server) svCountsFetch(w http.ResponseWriter, r *http.Request) {
 	rows, err := core.QueryA[row](s.CH, fmt.Sprintf(
 		"SELECT site1_entrez_gene_id AS entrez1, any(site1_hugo_symbol) AS hugo1, site2_entrez_gene_id AS entrez2, "+
 			"any(site2_hugo_symbol) AS hugo2, uniqExact(study_id, sample_id) AS altered, count() AS total FROM ("+
-			"SELECT *, cbp_driver AS driver_filter, cbp_driver_tiers AS driver_tiers_filter, sv_status AS mutation_status "+
-			"FROM ("+molecular.SVResolvedSQL+")) WHERE %sconcat(study_id, '_', sample_id) IN (%s) AND %s "+
+			svEventsSQL+") WHERE %sconcat(study_id, '_', sample_id) IN (%s) AND %s "+
 			"GROUP BY site1_entrez_gene_id, site2_entrez_gene_id ORDER BY total DESC, hugo1, hugo2",
 		f.scope().Key(args, core.TStructuralVariant, ""), filtered, molecular.JoinPreds(a.driverClause(), a.statusClause())), args)
 	if err != nil {

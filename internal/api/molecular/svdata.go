@@ -84,7 +84,7 @@ type StructuralVariant struct {
 // SVResolvedSQL is the structural_variant view with each site's missing entrez
 // id resolved from its Hugo symbol through the reference genes, as the Java
 // importer does.
-const SVResolvedSQL = "SELECT sv.study_id AS study_id, sv.sample_id AS sample_id, " +
+const SVResolvedSQL = "SELECT sv.study_id AS study_id, sv.sample_id AS sample_id, sv.profile_stable_id AS profile_stable_id, " +
 	"sv.site1_hugo_symbol AS site1_hugo_symbol, " +
 	"if(sv.site1_entrez_gene_id IS NULL AND g1.entrez_gene_id != 0, g1.entrez_gene_id, sv.site1_entrez_gene_id) AS site1_entrez_gene_id, " +
 	"sv.site2_hugo_symbol AS site2_hugo_symbol, " +

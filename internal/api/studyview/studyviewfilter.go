@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/cbioportal/cbioportal-go/internal/api/core"
+	"github.com/cbioportal/cbioportal-go/internal/api/molecular"
 	ch "github.com/cbioportal/cbioportal-go/internal/clickhouse"
 	"github.com/cbioportal/cbioportal-go/internal/transform"
 )
@@ -25,6 +26,7 @@ type studyViewFilter struct {
 	ClinicalDataFilters          []clinicalDataFilter          `json:"clinicalDataFilters"`
 	CustomDataFilters            []clinicalDataFilter          `json:"customDataFilters"`
 	GeneFilters                  []svGeneFilter                `json:"geneFilters"`
+	StructuralVariantFilters     []structuralVariantFilter     `json:"structuralVariantFilters"`
 	GenomicDataFilters           []genomicDataFilter           `json:"genomicDataFilters"`
 	GenericAssayDataFilters      []genericAssayDataFilter      `json:"genericAssayDataFilters"`
 	GenericAssaySelectionFilters []genericAssaySelectionFilter `json:"genericAssaySelectionFilters"`
@@ -87,6 +89,35 @@ type svGeneFilterQuery struct {
 	core.AlterationFilter
 	HugoGeneSymbol string   `json:"hugoGeneSymbol"`
 	Alterations    []string `json:"alterations"`
+}
+
+type structuralVariantFilter struct {
+	MolecularProfileIDs []string `json:"molecularProfileIds"`
+	Queries             [][]struct {
+		core.AlterationFilter
+		Gene1 variantPartner `json:"gene1Query"`
+		Gene2 variantPartner `json:"gene2Query"`
+	} `json:"structVarQueries"`
+}
+
+type variantPartner struct {
+	HugoSymbol   string `json:"hugoSymbol"`
+	EntrezID     *int64 `json:"entrezId"`
+	SpecialValue string `json:"specialValue"`
+}
+
+func (g variantPartner) clause(a *core.SQLArgs, site string) string {
+	switch {
+	case g.SpecialValue == "ANY_GENE":
+		return ""
+	case g.EntrezID != nil:
+		return fmt.Sprintf("%s_entrez_gene_id = %d", site, *g.EntrezID)
+	case g.SpecialValue == "NO_GENE" || g.HugoSymbol == "-" || g.HugoSymbol == "":
+		// Study View displays an absent partner as a dash.
+		return site + "_entrez_gene_id IS NULL"
+	default:
+		return site + "_hugo_symbol = " + a.Str(g.HugoSymbol)
+	}
 }
 
 type genomicDataFilter struct {
@@ -164,7 +195,7 @@ func (f studyViewFilter) scopeStudies() []string {
 // the selection.
 func (f studyViewFilter) hasSubFilters() bool {
 	return len(f.ClinicalDataFilters) > 0 || len(f.CustomDataFilters) > 0 || len(f.GeneFilters) > 0 ||
-		len(f.GenomicDataFilters) > 0 || len(f.GenericAssayDataFilters) > 0 ||
+		len(f.StructuralVariantFilters) > 0 || len(f.GenomicDataFilters) > 0 || len(f.GenericAssayDataFilters) > 0 ||
 		len(f.GenericAssaySelectionFilters) > 0 || len(f.MutationDataFilters) > 0 ||
 		len(f.ClinicalEventFilters) > 0 || len(f.CaseLists) > 0 || len(f.GenomicProfiles) > 0 ||
 		(f.PatientTreatmentFilters != nil && len(f.PatientTreatmentFilters.Filters) > 0) ||
@@ -199,6 +230,7 @@ func (s Server) filterWhere(a *core.SQLArgs, f studyViewFilter) string {
 	preds = append(preds, c.genomicProfiles(f.GenomicProfiles)...)
 	preds = append(preds, c.customData(f.CustomDataFilters)...)
 	preds = append(preds, c.geneFilters(f.GeneFilters)...)
+	preds = append(preds, c.structuralVariants(f.StructuralVariantFilters)...)
 	for _, m := range f.MutationDataFilters {
 		preds = append(preds, c.mutationData(m))
 	}
@@ -310,6 +342,31 @@ func (c filterCompiler) geneFilters(filters []svGeneFilter) []string {
 			out = append(out, fmt.Sprintf(
 				"sample_unique_id IN (SELECT sample_unique_id FROM %s AND (%s))",
 				core.ByProfiles(g.MolecularProfileIDs).From(c.a, core.TGenomicEventDerived), strings.Join(ors, " OR ")))
+		}
+	}
+	return out
+}
+
+// One OR group must match a single event. Separate groups intersect at the
+// sample level, so different events in the same sample may satisfy them.
+func (c filterCompiler) structuralVariants(filters []structuralVariantFilter) []string {
+	var out []string
+	for _, f := range filters {
+		for _, group := range f.Queries {
+			var pairs []string
+			for _, q := range group {
+				a := AlterationSQL{q.AlterationFilter, c.a}
+				condition := molecular.JoinPreds(
+					q.Gene1.clause(c.a, "site1"), q.Gene2.clause(c.a, "site2"),
+					a.driverClause(), a.statusClause())
+				pairs = append(pairs, "("+condition+")")
+			}
+			if len(pairs) > 0 {
+				out = append(out, fmt.Sprintf(
+					"sample_unique_id IN (SELECT concat(study_id, '_', sample_id) FROM ("+svEventsSQL+") "+
+						"WHERE %sconcat(study_id, '_', profile_stable_id) IN %s AND (%s))",
+					c.sc.Key(c.a, core.TStructuralVariant, ""), c.a.Strs(f.MolecularProfileIDs), strings.Join(pairs, " OR ")))
+			}
 		}
 	}
 	return out
