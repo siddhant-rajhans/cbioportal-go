@@ -91,7 +91,7 @@ func (s *settings) register(fs *pflag.FlagSet) {
 	str(&s.api.SiteBannerLink, "site-banner-link", "", "SITE_BANNER_LINK", "link `url` for the site banner")
 	cli.Group(fs, "Frontend", "frontend-dir", "static-dir", "frontend-url", "oncokb-url", "site-banner", "site-banner-link")
 
-	str(&s.api.SessionStoreFile, "session-store", "", "SESSION_STORE_FILE", "persist sessions (virtual studies, groups, custom data) to this JSON `file`; unset keeps them in memory (unused with the session.service.url property)")
+	str(&s.api.SessionStoreFile, "session-store", "", "SESSION_STORE_FILE", "persist sessions (virtual studies, groups, custom data) to this JSON `file`; unset keeps them in memory (unused with the session.service.url or session.mongo.uri property)")
 	fs.BoolVar(&s.api.BearerAuth, "auth-enabled", false, "require HS256 bearer tokens signed with $AUTH_JWT_SECRET")
 	cli.Env(fs, "auth-enabled", "AUTH_ENABLED")
 	str(&s.api.BearerDefaultUser, "auth-default-user", "", "AUTH_DEFAULT_USER", "single-user development login: the `user` of requests without a token")

@@ -529,3 +529,54 @@ func TestPublisherKeyProperty(t *testing.T) {
 		t.Errorf("property key: %q", s.publisherKey())
 	}
 }
+
+func TestConfigureSessionsMongo(t *testing.T) {
+	var logs bytes.Buffer
+	log.SetOutput(&logs)
+	t.Cleanup(func() { log.SetOutput(os.Stderr) })
+	t.Setenv("SESSION_SERVICE_URL", "")
+	t.Setenv("SESSION_MONGO_URI", "")
+	t.Setenv("SESSION_MONGO_DATABASE", "")
+	t.Setenv("SESSION_MONGO_SOURCE", "")
+
+	s := New(&core.State{Props: map[string]string{"session.mongo.uri": "mongodb://u:hunter2@127.0.0.1:1/sess_db"}})
+	if err := s.ConfigureSessions(); err != nil {
+		t.Fatal(err)
+	}
+	st, ok := s.SessionStore().(*sessionstore.MongoStore)
+	if !ok || st.Database() != "sess_db" || st.Source != "public_portal" {
+		t.Fatalf("mongo from properties: %#v", s.SessionStore())
+	}
+	st.Close()
+
+	t.Setenv("SESSION_MONGO_URI", "mongodb://127.0.0.1:1")
+	t.Setenv("SESSION_MONGO_DATABASE", "other_db")
+	t.Setenv("SESSION_MONGO_SOURCE", "genie_portal")
+	s = New(&core.State{})
+	if err := s.ConfigureSessions(); err != nil {
+		t.Fatal(err)
+	}
+	st, ok = s.SessionStore().(*sessionstore.MongoStore)
+	if !ok || st.Database() != "other_db" || st.Source != "genie_portal" {
+		t.Fatalf("mongo from the environment: %#v", s.SessionStore())
+	}
+	st.Close()
+
+	t.Setenv("SESSION_SERVICE_URL", "http://env:5000/api/sessions/p")
+	s = New(&core.State{})
+	if err := s.ConfigureSessions(); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := s.SessionStore().(*sessionstore.RemoteStore); !ok {
+		t.Errorf("session service before mongo: %T", s.SessionStore())
+	}
+
+	t.Setenv("SESSION_SERVICE_URL", "")
+	t.Setenv("SESSION_MONGO_URI", "postgres://x")
+	if err := New(&core.State{}).ConfigureSessions(); err == nil {
+		t.Error("non-mongodb URI accepted")
+	}
+	if strings.Contains(logs.String(), "hunter2") {
+		t.Errorf("log leaks a password: %s", logs.String())
+	}
+}
