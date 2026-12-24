@@ -43,6 +43,10 @@ list of API requests to two servers and compares the responses.
   `known-if-same-sort-values="..."`, a difference is expected only when both
   answers hold the same values of that field, so they differ only in which
   of the items that tie on it fall on a page. With
+  `known-if-missing-moved="..."`, a difference is expected only when both
+  answers are clinical tables of the same number of samples, and go's has
+  more values of that field: the samples without a value stand last in go's
+  and first in Java's. With
   `known-if-same-set="..."`, a difference is expected only when both answers
   hold the same items in another order, for a list whose order Java leaves
   unspecified. With `known-if-same-shape="..."`, a difference is expected

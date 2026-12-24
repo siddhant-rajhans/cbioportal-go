@@ -363,8 +363,7 @@ type sampleClinicalDataCollection struct {
 // StudyViewController does: samples whose sample or patient attribute values
 // or ids contain searchTerm (case-sensitively, LIKE wildcards included),
 // ordered by sampleId, patientId or an attribute (numerically for NUMBER
-// attributes, samples without a value last; for other attributes they come
-// first in ascending order), then paged.
+// attributes; samples without a value last), then paged.
 func (s Server) clinicalDataTableFetch(w http.ResponseWriter, r *http.Request) {
 	var f studyViewFilter
 	core.ReadBody(r, &f)
@@ -432,10 +431,11 @@ func (s Server) clinicalDataTableFetch(w http.ResponseWriter, r *http.Request) {
 			"SELECT study_id AS studyId, sample_id AS sampleId, patient_id AS patientId FROM (%s) "+
 				"ORDER BY patient_id %s, sample_id ASC LIMIT %d OFFSET %d", inner, dir, pageSize, offset)
 	default:
-		// NUMBER attributes sort numerically (non-numbers as missing) and
-		// samples without a value last. For any other attribute the left
-		// join of ClinicalDataMapper's sort data gives a sample without a
-		// value the empty string, so it sorts as the smallest text.
+		// NUMBER attributes sort numerically (non-numbers as missing).
+		// Samples without a value come last in both directions, as the
+		// Clinical Data tab loads the first 500 rows only. In Java the left
+		// join of the sort data gives them the empty string for a text
+		// attribute, so they come first in ascending order.
 		patientLevel, err := s.attrIsPatientLevel(f.studyIDs(), sortBy)
 		if err != nil {
 			core.Fail(w, r, err)
@@ -450,7 +450,7 @@ func (s Server) clinicalDataTableFetch(w http.ResponseWriter, r *http.Request) {
 		if patientLevel {
 			view, keyCol = "clinical_patient", "patient_id"
 		}
-		sortExpr := "if(v.present = 1, v.sortval, '')"
+		sortExpr := "if(v.present = 1, v.sortval, NULL)"
 		if numeric {
 			sortExpr = "if(v.present = 1, toFloat64OrNull(v.sortval), NULL)"
 		}

@@ -426,6 +426,38 @@ func TestKnownIfSameSortValues(t *testing.T) {
 	}
 }
 
+// TestKnownIfMissingMoved checks the option of a clinical table sorted by an
+// attribute that some samples lack: the pages must have as many samples, and
+// A's more values.
+func TestKnownIfMissingMoved(t *testing.T) {
+	table := func(samples ...string) string {
+		return `{"byUniqueSampleKey":{` + strings.Join(samples, ",") + `}}`
+	}
+	with := func(key, site string) string {
+		return `"` + key + `":[{"clinicalAttributeId":"SEX","value":"Male"},{"clinicalAttributeId":"SITE","value":"` + site + `"}]`
+	}
+	without := func(key string) string { return `"` + key + `":[{"clinicalAttributeId":"SEX","value":"Male"}]` }
+	for _, c := range []struct {
+		name, a, b, want string
+	}{
+		{"no value in b", table(with("k1", "Brain"), with("k2", "Liver")), table(without("k3"), without("k4")), known},
+		{"fewer values in b", table(with("k1", "Brain"), with("k2", "Liver")), table(without("k3"), with("k1", "Brain")), known},
+		{"fewer values in a", table(without("k3"), with("k1", "Brain")), table(with("k1", "Brain"), with("k2", "Liver")), differs},
+		{"as many values", table(with("k1", "Brain"), without("k3")), table(with("k2", "Liver"), without("k3")), differs},
+		{"fewer samples in b", table(with("k1", "Brain"), with("k2", "Liver")), table(without("k3")), differs},
+	} {
+		rq := request{Name: c.name, Opts: requestOptions{SortValues: "value:clinicalAttributeId=SITE", KnownIfMissingMoved: "x"}}
+		ra, rb := response{Status: 200, Body: []byte(c.a)}, response{Status: 200, Body: []byte(c.b)}
+		if r := compareResponses(rq, ra, rb, defaultOptions()); r.Outcome != c.want {
+			t.Errorf("%s: %s %q, want %s", c.name, r.Outcome, r.Diffs, c.want)
+		}
+	}
+	rq, err := parseHeader(`r sortvalues=value:clinicalAttributeId=SITE known-if-missing-moved="empty first"`)
+	if err != nil || rq.Opts.KnownIfMissingMoved != "empty first" {
+		t.Errorf("parseHeader: %+v, %v", rq.Opts, err)
+	}
+}
+
 func TestKnownIfSameSet(t *testing.T) {
 	for _, c := range []struct {
 		name, a, b, want string

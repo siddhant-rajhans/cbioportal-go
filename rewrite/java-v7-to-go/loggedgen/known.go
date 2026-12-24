@@ -47,13 +47,25 @@ func sortValuesOptions(spec, reason string) func(url.Values) string {
 
 // clinicalTableSortValues is the expectation of a clinical table page with a
 // sortBy. A sample or patient id is a field of every row of a sample, so it is
-// read once per sample; any other attribute is the "value" of its own row.
+// read once per sample; any other attribute is the "value" of its own row, and
+// some samples may lack it.
 func clinicalTableSortValues(q url.Values) string {
-	spec := "value:clinicalAttributeId=%s"
-	if sortBy := q.Get("sortBy"); sortBy == "sampleId" || sortBy == "patientId" {
-		spec = "%s:once"
+	const ties = "Java orders by the sort value only; which of the tied samples fill the page is unspecified"
+	sortBy := q.Get("sortBy")
+	if sortBy == "sampleId" || sortBy == "patientId" {
+		return sortValuesOptions("%s:once", ties)(q)
 	}
-	return sortValuesOptions(spec, "Java orders by the sort value only; which of the tied samples fill the page is unspecified")(q)
+	options := sortValuesOptions("value:clinicalAttributeId=%s", ties)(q)
+	if !plainName.MatchString(sortBy) || strings.EqualFold(q.Get("direction"), "DESC") {
+		return options
+	}
+	// The pages of the front end's requests hold the first 500 samples. On a
+	// later page both answers may hold only samples with a value.
+	option := "known-if-missing-moved"
+	if page := q.Get("pageNumber"); page != "" && page != "0" {
+		option = "known-if-same-shape"
+	}
+	return options + " " + option + `="Java lists the samples without a value of a text attribute first in ascending order; go lists them last (Fixed in go; docs/rewrite/java-quirks.md)"`
 }
 
 // mutationPositionSorts are the sortBy values of a mutation list whose
@@ -924,7 +936,7 @@ const alterationEnrichmentsKnown = `known="Java's AlterationEnrichmentUtil gives
 
 // expectationOptions are the header options expect sets; annotate replaces
 // them.
-var expectationOptions = regexp.MustCompile(` (known|known-if-empty|known-if-b-fails|known-if-b-empty|known-if-a-subset|known-if-b-subset|known-if-na-multiple|known-if-missing-keyword|known-if-mixed-level|known-if-same-sort-values|known-if-same-set|known-if-same-shape)="[^"]*"| ignore=\S+| reltol=\S+| sortvalues=\S+`)
+var expectationOptions = regexp.MustCompile(` (known|known-if-empty|known-if-b-fails|known-if-b-empty|known-if-a-subset|known-if-b-subset|known-if-na-multiple|known-if-missing-keyword|known-if-mixed-level|known-if-same-sort-values|known-if-missing-moved|known-if-same-set|known-if-same-shape)="[^"]*"| ignore=\S+| reltol=\S+| sortvalues=\S+`)
 
 // annotate copies a corpus written by this command with the expectations
 // marked as they stand now: the options and comments of earlier
