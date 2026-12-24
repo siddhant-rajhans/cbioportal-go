@@ -185,6 +185,22 @@ func TestContractFilterCaseListNameIsLiteral(t *testing.T) {
 	wantEq(t, filteredCount(t, es0(map[string]any{"caseLists": [][]string{{"cna_eq"}}})), 0)
 }
 
+// A % or _ in a filter value is that character, so 1% does not also select
+// 10%. Case is still ignored: the charts count values that differ only in
+// case together.
+func TestContractFilterValueIsLiteral(t *testing.T) {
+	requireAPI(t)
+	for value, want := range map[string]int{"claudin LOW": 2, "Claudin%": 0, "Claudin_low": 0} {
+		wantEq(t, filteredCount(t, es0(map[string]any{"clinicalDataFilters": []map[string]any{{
+			"attributeId": "SUBTYPE", "values": []map[string]any{{"value": value}}}}})), want)
+	}
+	for value, want := range map[string]int{"loss": 14, "Los%": 0, "L_ss": 0} {
+		wantEq(t, filteredCount(t, map[string]any{"studyIds": []string{"lgg_ucsf_2014_test_generic_assay"},
+			"genericAssayDataFilters": []map[string]any{{"stableId": "1p_status", "profileType": "armlevel_cna",
+				"values": []map[string]any{{"value": value}}}}}), want)
+	}
+}
+
 func TestContractFilterGenomicDataCna(t *testing.T) {
 	requireAPI(t)
 	f := es0(map[string]any{"genomicDataFilters": []map[string]any{{
