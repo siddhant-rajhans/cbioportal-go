@@ -9,11 +9,12 @@ import "fmt"
 // stored answer and a computed one always agree.
 
 // NumericValueSQL reads a stored value as a number the way cBioPortal bins
-// it. A value may start with <, <=, > or >=. A value starting with < is
-// read as a tiny bit less than its number, and one starting with > as a
-// tiny bit more. Any other text, such as "1e5" or "1,5", gives NULL.
+// it. The number may have an exponent, as in "1.0E-4". A value may start
+// with <, <=, > or >=. A value starting with < is read as a tiny bit less
+// than its number, and one starting with > as a tiny bit more. Any other
+// text, such as "1,5", gives NULL.
 func NumericValueSQL(col string) string {
-	return fmt.Sprintf("multiIf(NOT match(%[1]s, '^[><]?=?[-+]?[0-9]*[.,]?[0-9]+$'), NULL, "+
+	return fmt.Sprintf("multiIf(NOT match(%[1]s, '^[><]?=?[-+]?[0-9]*[.,]?[0-9]+([eE][-+]?[0-9]+)?$'), NULL, "+
 		"startsWith(%[1]s, '<=') OR startsWith(%[1]s, '>='), toFloat64OrNull(substr(%[1]s, 3)), "+
 		"startsWith(%[1]s, '<'), toFloat64OrNull(substr(%[1]s, 2)) - exp(-10), "+
 		"startsWith(%[1]s, '>'), toFloat64OrNull(substr(%[1]s, 2)) + exp(-10), "+

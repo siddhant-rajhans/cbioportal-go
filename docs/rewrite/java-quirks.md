@@ -22,14 +22,14 @@ them, go answers as Java does.
 Every fix and every added parameter is listed here, most with a test that
 keeps it working.
 
-**Summary.** The page has 160 entries:
+**Summary.** The page has 162 entries:
 
 | What go does | Entries | Meaning |
 |---|---|---|
 | Copied | 86 | go does the same thing as Java, on purpose. |
-| Fixed in go | 62 | Java gives an error or wrong data, or ignores a paging or sorting parameter, and go gives the right answer. |
+| Fixed in go | 63 | Java gives an error or wrong data, or ignores a paging or sorting parameter, and go gives the right answer. |
 | Added in go | 1 | go accepts a parameter that Java's endpoint does not have, so Java ignores it. Without the parameter, go answers as Java does. |
-| Can't match | 10 | Java gives a random or changing answer, so go cannot give the same one. |
+| Can't match | 11 | Java gives a random or changing answer, so go cannot give the same one. |
 | Does not apply | 1 | The quirk has no counterpart in go. |
 
 A test checks 84 of the 86 copied entries. The two without a test are the
@@ -85,7 +85,7 @@ A few more terms used below:
 
 ## What go fixes
 
-This table collects all 59 fixes in one place (the two trailing-slash
+This table collects all 63 fixes in one place (the two trailing-slash
 entries share a row). It shows what a client gets
 from go that it would not get from Java. Most fixes are in the API. The
 last four are in the importer: go keeps data that Java throws away or
@@ -120,6 +120,7 @@ refuses, or stores less where Java stores empty rows.
 | Alteration enrichments, a gene profiled in fewer than two groups | Java gives the gene p = 0, the most significant value, although nothing was compared. | go gives no p-value. |
 | Age bins in `clinical-data-bin-counts` for an attribute whose id ends with `_AGE` | Java does not treat it as an age, so its first bin does not start at 18. | go starts the first bin at 18, as for other age attributes. |
 | A numerical filter whose bins cover every number, on the newer study view endpoints, and a genomic or generic assay filter after one with a numerical bin | Java also selects the samples without a number. With NA also selected, it selects only those. A later filter of only NA selects every sample with data. | go selects the samples in the bins, and NA when selected, as Java's `/api/legacy/` endpoints do. |
+| A numerical filter on values written with an exponent, such as `1.0E-4` | Java's chart counts such a value in its bar, but selecting the bar leaves the sample out. | go selects the samples the bar counts. |
 | A clinical data filter on an attribute none of the studies has, on the `/api/legacy/` study view endpoints | Java drops the filter and answers for every sample. | go applies it, so no sample matches, as Java's newer endpoints do. |
 | A generic assay selection filter (a categorical entity, such as an arm-level copy number status), on the endpoints that use the legacy filter code | Java drops the filter and answers for every sample the other filters keep. | go applies it. |
 | A Study View structural variant pair filter on the column-store endpoints | The selection ignores the pair and includes samples without it. | go requires both partners on the same event in the selected profiles. |
@@ -310,6 +311,7 @@ asks every crawler to stay away and the sitemaps answer 404, whatever
 | A filter that names no studies and no samples, but has another filter, searches every study in the portal. For example, `{"clinicalDataFilters":[{"attributeId":"ONCOTREE_CODE","values":[{"value":"OS"}]}]}` to `filtered-samples/fetch` returns the osteosarcoma samples of all studies. This holds for `filtered-samples`, `mutated-genes`, `cna-genes`, the density plot, and the `studyViewFilter` of the count and bin endpoints. A filter with nothing to narrow by selects no samples. | CustomDataFilterUtil.extractInvolvedCancerStudies, ClickhouseStudyViewFilterMapper (no study condition) | Copied. go searches only the studies the user may read. | TestContractStudyViewFilterWithoutStudies, TestWithStudies |
 | Some study-view endpoints check the filter first. The filter must have `studyIds` or `sampleIdentifiers`, not both, and the list must not be empty. Otherwise the answer is a 400, such as "eitherSampleIdentifiersOrStudyIdsPresent must be true". The column-store endpoints that check are `sample-lists-counts`, `molecular-profile-sample-counts`, `structuralvariant-genes`, `clinical-event-type-counts`, the violin plots and the treatment counts. The older endpoints always check, and name the filter `interceptedStudyViewFilter` in the message. They are every `/api/legacy/` study-view endpoint, `structuralvariant-counts`, `clinical-data-table` and `treatments/patient` and `treatments/sample`. | `@Valid` StudyViewFilter (`isEitherSampleIdentifiersOrStudyIdsPresent`, `@Size(min = 1)`) | Copied. | TestContractStudyViewFilterValidation, TestReadStudyViewFilter |
 | A numerical filter whose bins together cover every number, such as `{"end": 0.75}, {"start": 0.75, "end": 1}, {"start": 1}`, selects the wrong samples. Without NA it also selects the samples that have no number (NA). With NA also selected it selects only the NA samples. For example, CT_SIZE on luad_mskcc_2020 gives 604 samples instead of 600, and with NA gives 4 instead of 604. Java's own `/api/legacy/` endpoints give 600 and 604. The same happens to a later genomic or generic assay data filter, even one with no bins: once an earlier filter in the list has a numerical bin, every later filter gets an empty range. A later filter of only NA then selects every sample with data. For example, a TP53 expression filter with two bins, followed by a MYC filter of only NA, gives 78 samples for `acc_tcga` instead of 0. | DataFilterUtil.mergeDataFilters keeps its `hasNumericalValue` flag from one filter to the next, and joins the bins into one range with neither start nor end. The mapper's applyNumericalDataFilter then adds no condition, and StudyViewFilterContext.isCategoricalClinicalDataFilter, seeing that empty range first, takes the filter as categorical when its last value is NA. | Fixed in go. go keeps such a filter's bins, so it selects the samples in the bins, and NA when NA is selected, as the legacy endpoints do. | TestContractFilterClinicalNumericWholeRange, TestMergeDataFilters, known.go |
+| A numerical filter skips the values written with an exponent, such as `1.0E-4`, while the chart counts them in its bars. For example, the lowest bar of FRACTION_GENOME_ALTERED in msk_chord_2024 shows 8354 samples, and selecting it gives 7382. | ClickhouseStudyViewFilterMapper: its patterns for a number have no exponent, while DataBinner reads the value as a BigDecimal | Fixed in go. go selects the samples the bar counts. | TestFilterNumbersWithExponent, TestLiveNumericValueSQL |
 | A filter value can be a bare string: `"values": ["OS"]` means `"values": [{"value": "OS"}]`. | DataFilterValue(String) constructor, used by Jackson | Copied. | TestDataFilterValueBareString |
 | A clinical, genomic or generic assay data filter with no values, or with an empty list of values, selects nothing in its own right: the filter is dropped, and every sample passes. | StudyViewFilterFactory drops these filters | Copied. | TestContractFilterEmptyValuesAddNoCondition |
 | A generic assay data filter on a profile type that none of the studies has adds no condition, so every sample passes. | CategorizedGenericAssayDataCountFilter keeps only the filters whose profile type belongs to a profile of the studies | Copied. | TestContractFilterGenericAssayUnknownProfileType |

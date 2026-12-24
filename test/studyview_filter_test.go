@@ -1,6 +1,7 @@
 package contract
 
 import (
+	"encoding/json"
 	"maps"
 	"slices"
 	"testing"
@@ -65,6 +66,38 @@ func TestContractFilterClinicalNumericWholeRange(t *testing.T) {
 	wantEq(t, filteredCount(t, f(bins)), 810)
 	wantEq(t, filteredCount(t, f(append(bins, map[string]any{"value": "NA"}))), 845)
 	wantEq(t, filteredCount(t, f([]map[string]any{{"value": "NA"}})), 35)
+}
+
+// A number written with an exponent, such as 8.85e-11, is a number for the
+// filter as it is for the chart: selecting a bar gives the samples the bar
+// counts. Of the 61 samples, 60 have such a value for SBS4 and 26 for SBS16.
+func TestFilterNumbersWithExponent(t *testing.T) {
+	requireAPI(t)
+	studies := []string{"lgg_ucsf_2014_test_generic_assay"}
+	const profile = "mutational_signature_contribution_SBS"
+	for _, id := range []string{"mutational_signature_contribution_SBS4", "mutational_signature_contribution_SBS16"} {
+		var bars []map[string]any
+		postNumbers(t, "/api/generic-assay-data-bin-counts/fetch?dataBinMethod=STATIC", map[string]any{
+			"genericAssayDataBinFilters": []map[string]any{{"stableId": id, "profileType": profile}},
+			"studyViewFilter":            map[string]any{"studyIds": studies},
+		}, &bars)
+		total := 0
+		for _, bar := range bars {
+			value := map[string]any{}
+			for _, k := range []string{"start", "end"} {
+				if v, ok := bar[k]; ok {
+					value[k] = v
+				}
+			}
+			got := filteredCount(t, map[string]any{"studyIds": studies, "genericAssayDataFilters": []map[string]any{{
+				"stableId": id, "profileType": profile, "values": []map[string]any{value}}}})
+			if want, _ := bar["count"].(json.Number).Int64(); got != int(want) {
+				t.Errorf("%s: selecting the bar %v gives %d samples, but the bar counts %d", id, value, got, want)
+			}
+			total += got
+		}
+		wantEq(t, total, 61)
+	}
 }
 
 // A numeric range together with NA selects the samples in the range and the

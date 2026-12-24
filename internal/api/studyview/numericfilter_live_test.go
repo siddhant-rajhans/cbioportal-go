@@ -15,7 +15,8 @@ import (
 // TestLiveNumericalValuesSQL checks, when CLICKHOUSE_TEST_URL is set, that
 // a numeric range filter selects the same values whether it reads the
 // columns clinical_data_derived stores or works them out from the text, and
-// that both match cBioPortal's rule written with patterns over the text.
+// that both match cBioPortal's rule written with patterns over the text. The
+// patterns allow an exponent, which Java's leave out.
 func TestLiveNumericalValuesSQL(t *testing.T) {
 	url := os.Getenv("CLICKHOUSE_TEST_URL")
 	if url == "" {
@@ -23,7 +24,8 @@ func TestLiveNumericalValuesSQL(t *testing.T) {
 	}
 	c := ch.New(url, "default")
 	values := []string{"5", "5.0", "<5", "<=5", ">5", ">=5", "=5", "1,5", ".5", "-3", "+7", "1e5", "NA", "",
-		"abc", "10", ">10", "<=0.3", "0.3", "6", "<0", ">-1"}
+		"abc", "10", ">10", "<=0.3", "0.3", "6", "<0", ">-1",
+		"1.0E-4", "5e0", "2.4E+1", "-1e-2", "<=1e-3", ">2E1", "1,5e2", "1e", "e5", "1e5.5"}
 	quoted := make([]string, len(values))
 	for i, v := range values {
 		quoted[i] = "('" + v + "')"
@@ -38,13 +40,13 @@ func TestLiveNumericalValuesSQL(t *testing.T) {
 		f := transform.NumericValueSQL("attribute_value")
 		switch {
 		case v.Start != nil && v.End == nil:
-			return fmt.Sprintf("match(attribute_value, '^>?=?[-+]?[0-9]*[.,]?[0-9]+$') AND %s > %s", f, *v.Start)
+			return fmt.Sprintf("match(attribute_value, '^>?=?[-+]?[0-9]*[.,]?[0-9]+([eE][-+]?[0-9]+)?$') AND %s > %s", f, *v.Start)
 		case v.Start == nil:
-			return fmt.Sprintf("match(attribute_value, '^<?=?[-+]?[0-9]*[.,]?[0-9]+$') AND %s <= %s", f, *v.End)
+			return fmt.Sprintf("match(attribute_value, '^<?=?[-+]?[0-9]*[.,]?[0-9]+([eE][-+]?[0-9]+)?$') AND %s <= %s", f, *v.End)
 		case *v.Start == *v.End:
-			return fmt.Sprintf("match(attribute_value, '^[-+]?[0-9]*[.,]?[0-9]+$') AND abs(%s - %s) < exp(-11)", f, *v.Start)
+			return fmt.Sprintf("match(attribute_value, '^[-+]?[0-9]*[.,]?[0-9]+([eE][-+]?[0-9]+)?$') AND abs(%s - %s) < exp(-11)", f, *v.Start)
 		}
-		return fmt.Sprintf("match(attribute_value, '^[-+]?[0-9]*[.,]?[0-9]+$') AND %s > %s AND %s <= %s", f, *v.Start, f, *v.End)
+		return fmt.Sprintf("match(attribute_value, '^[-+]?[0-9]*[.,]?[0-9]+([eE][-+]?[0-9]+)?$') AND %s > %s AND %s <= %s", f, *v.Start, f, *v.End)
 	}
 	for _, v := range []dataFilterValue{
 		{Start: num("5")}, {End: num("5")}, {Start: num("0.3"), End: num("10")}, {Start: num("5"), End: num("5")},
@@ -64,6 +66,29 @@ func TestLiveNumericalValuesSQL(t *testing.T) {
 		computed := sel(numericalValuesSQL(core.NewArgs(), computedValueCols("attribute_value"), []dataFilterValue{v}))
 		if got != want || computed != want {
 			t.Errorf("start %v end %v: stored columns select %s, computed %s, want %s", v.Start, v.End, got, computed, want)
+		}
+	}
+}
+
+// TestLiveNumericValueSQL checks, when CLICKHOUSE_TEST_URL is set, which
+// texts are read as a number, and as which one.
+func TestLiveNumericValueSQL(t *testing.T) {
+	url := os.Getenv("CLICKHOUSE_TEST_URL")
+	if url == "" {
+		t.Skip("CLICKHOUSE_TEST_URL not set")
+	}
+	c := ch.New(url, "default")
+	for text, want := range map[string]string{
+		"5": "5", ".5": "0.5", "-3": "-3", "+7": "7", "<=0.3": "0.3",
+		"1e5": "100000", "1.0E-4": "0.0001", "2.4E+1": "24", "-1e-2": "-0.01", ">=1e-3": "0.001",
+		"": `\N`, "NA": `\N`, "abc": `\N`, "1,5": `\N`, "1e": `\N`, "e5": `\N`, "1e5.5": `\N`,
+	} {
+		got, err := c.Execute("SELECT " + transform.NumericValueSQL("v") + " FROM values('v String', ('" + text + "')) FORMAT TabSeparated")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got = strings.TrimSpace(got); got != want {
+			t.Errorf("%q is read as %s, want %s", text, got, want)
 		}
 	}
 }
