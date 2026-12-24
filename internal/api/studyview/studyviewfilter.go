@@ -516,7 +516,7 @@ func numericalValuesSQL(a *core.SQLArgs, col valueCols, values []dataFilterValue
 			conds = append(conds, col.na)
 		}
 		if v.Value != nil {
-			conds = append(conds, fmt.Sprintf("%s ILIKE %s", col.text, a.Str(*v.Value)))
+			conds = append(conds, fmt.Sprintf("%s ILIKE %s", col.text, a.Str(core.LikeLiteral(*v.Value))))
 		}
 		switch {
 		case v.Start != nil && v.End == nil:
@@ -594,7 +594,7 @@ func (c filterCompiler) clinicalData(f clinicalDataFilter) string {
 			var vals []string
 			for _, v := range rest {
 				if v.Value != nil {
-					vals = append(vals, "attribute_value ILIKE "+c.a.Str(*v.Value))
+					vals = append(vals, "attribute_value ILIKE "+c.a.Str(core.LikeLiteral(*v.Value)))
 				}
 			}
 			if len(vals) > 0 {
@@ -711,7 +711,7 @@ func (c filterCompiler) genericAssayData(g genericAssayDataFilter) string {
 		var vals []string
 		for _, v := range rest {
 			if v.Value != nil {
-				vals = append(vals, "value ILIKE "+c.a.Str(*v.Value))
+				vals = append(vals, "value ILIKE "+c.a.Str(core.LikeLiteral(*v.Value)))
 			}
 		}
 		if len(vals) > 0 {

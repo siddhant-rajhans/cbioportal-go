@@ -24,3 +24,23 @@ func TestILikeMatcher(t *testing.T) {
 		}
 	}
 }
+
+func TestLikeLiteral(t *testing.T) {
+	for _, c := range []struct {
+		value, s string
+		want     bool
+	}{
+		{"1%", "1%", true},
+		{"1%", "100%", false},
+		{"T1_N0", "t1_n0", true},
+		{"T1_N0", "T1-N0", false},
+		{`a\b`, `a\b`, true},
+		{`50\%`, `50\%`, true},
+		{`50\%`, "50%", false},
+		{"Male", "male", true},
+	} {
+		if got := ILikeMatcher(LikeLiteral(c.value))(c.s); got != c.want {
+			t.Errorf("%q matches the value %q: %v, want %v", c.s, c.value, got, c.want)
+		}
+	}
+}

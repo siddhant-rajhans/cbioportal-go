@@ -34,3 +34,9 @@ func ILikeMatcher(pattern string) func(string) bool {
 	b.WriteString(`\z`)
 	return regexp.MustCompile(b.String()).MatchString
 }
+
+var likeSpecial = strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
+
+// LikeLiteral returns the pattern with which LIKE and ILIKE match s itself:
+// a %, _ or backslash in s stands for that character.
+func LikeLiteral(s string) string { return likeSpecial.Replace(s) }

@@ -22,14 +22,14 @@ them, go answers as Java does.
 Every fix and every added parameter is listed here, most with a test that
 keeps it working.
 
-**Summary.** The page has 160 entries:
+**Summary.** The page has 162 entries:
 
 | What go does | Entries | Meaning |
 |---|---|---|
 | Copied | 86 | go does the same thing as Java, on purpose. |
-| Fixed in go | 62 | Java gives an error or wrong data, or ignores a paging or sorting parameter, and go gives the right answer. |
+| Fixed in go | 63 | Java gives an error or wrong data, or ignores a paging or sorting parameter, and go gives the right answer. |
 | Added in go | 1 | go accepts a parameter that Java's endpoint does not have, so Java ignores it. Without the parameter, go answers as Java does. |
-| Can't match | 10 | Java gives a random or changing answer, so go cannot give the same one. |
+| Can't match | 11 | Java gives a random or changing answer, so go cannot give the same one. |
 | Does not apply | 1 | The quirk has no counterpart in go. |
 
 A test checks 84 of the 86 copied entries. The two without a test are the
@@ -85,7 +85,7 @@ A few more terms used below:
 
 ## What go fixes
 
-This table collects all 59 fixes in one place (the two trailing-slash
+This table collects all 63 fixes in one place (the two trailing-slash
 entries share a row). It shows what a client gets
 from go that it would not get from Java. Most fixes are in the API. The
 last four are in the importer: go keeps data that Java throws away or
@@ -129,6 +129,7 @@ refuses, or stores less where Java stores empty rows.
 | Alteration filter with a mutation status option off, in alteration enrichments | Java applies the status to copy-number events too. They have no status, so turning off unknown status removes every copy-number event. | go applies the status only to mutations and structural variants. |
 | Alteration filter with an empty tier map and no unknown tiers | An empty map means all tiers, but Java then adds no condition, so rows without a tier stay. | go keeps the rows that have a tier. |
 | A numerical clinical data filter with a range and NA | Java fails with a 500 ("SQL exception"). | go answers with the samples in the range and the NA samples. |
+| A `%` or an underscore in a value of a clinical or generic assay filter | Java reads them as wildcards, so the filter also selects other values. For example, `1%` also selects `10%` and `100%`. | go matches the value literally. |
 | A case list name with an underscore, in a study view filter | Java reads the underscore as "any character", so it also selects other lists. | go matches the name literally. |
 | Generic assay data, `projection=ID` | Java fails with a 500. | go answers with the data. |
 | META on six fetch endpoints | Java ignores META and returns the records without a total count. | go returns an empty body with the total count. |
@@ -350,6 +351,7 @@ asks every crawler to stay away and the sitemaps answer 404, whatever
 | In alteration enrichments, a mutation status option turned off (`includeUnknownStatus`, or `includeSomatic` with `includeGermline`) also removes copy-number events, because the mutation filter runs over every row and copy-number rows carry the status `NA`. With `includeUnknownStatus` false, Java finds no copy-number gene; go finds the same 11789 genes as without the flag. | ClickhouseAlterationMapper (`getAlterationCountByGeneGiven`), `whereMutationStatus` | Fixed in go. go applies the status only to mutation and structural variant rows. | known.go |
 | An empty `tiersBooleanMap` with `includeUnknownTier` false means all tiers but no unknown tier. Java renders an empty condition, so it filters nothing and rows without a tier stay. | BaseAlterationFilter (`setTiersBooleanMap`), `whereIncludeTiers` | Fixed in go. go keeps only the rows that have a tier. | TestTierClause, known.go |
 | A numerical clinical data filter that selects a range together with NA, such as `[{"start": 1, "end": 3}, {"value": "NA"}]`, fails with a 500 ("SQL exception"). | ClickhouseStudyViewFilterMapper (`numericalClinicalDataCountFilter`) | Fixed in go. go answers with the samples in the range and the samples without a number. | TestContractFilterClinicalNumericRangeAndNA |
+| A clinical or generic assay filter matches a text value with `ILIKE`, so a `%` in the value stands for any text and an underscore for any character. For example, `1%` of BX_PERCENT_PR on brca_mbcproject_wagle_2017 selects 10 samples, where the chart counts 1. | ClickhouseStudyViewFilterMapper (`attribute_value ILIKE`, `value ILIKE`) | Fixed in go. go matches the value literally and still ignores case. | TestContractFilterValueIsLiteral, TestLikeLiteral |
 | A case list filter matches the list name with `LIKE`, so an underscore in the name stands for any character. The name `a_l` selects the samples of `acc_tcga_all`. | ClickhouseStudyViewFilterMapper (`sl.stable_id LIKE concat('%_', list)`) | Fixed in go. go matches the name literally: a list id must end with `_` and the name. | TestContractFilterCaseListNameIsLiteral |
 | In `clinical-data-violin-plots/fetch`, a sample whose numerical attribute is at the patient level and whose categorical attribute is at the sample level, and whose number is not a number (an age range such as `26-30`), adds a row named by that text. The row has no samples (`numSamples` 0), no curve and no points, and its box is zeros with whiskers `Infinity` and `-Infinity`. Java reads the sample's rows (its own first, then its patient's) and treats the first row as the number when the second is not one. | ViolinPlotServiceImpl (`getClinicalViolinPlotData`), GetClinicalDataForXyPlotUseCase | Copied. | TestViolinNonNumericPair |
 
