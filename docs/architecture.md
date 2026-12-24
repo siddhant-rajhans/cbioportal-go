@@ -364,8 +364,10 @@ does and why.
   block of rows that is identical to an earlier one, so a file ingested
   again without changes would stay deleted. To avoid both problems, the
   importer sends every request with `alter_sync = 2`, `mutations_sync = 2`,
-  `lightweight_deletes_sync = 2`, `select_sequential_consistency = 1` and `insert_deduplicate = 0`. A
-  single-server ClickHouse ignores these settings.
+  `lightweight_deletes_sync = 2`, `select_sequential_consistency = 1` and `insert_deduplicate = 0`.
+  ClickHouse 26.2 and later read `deduplicate_insert` instead of the last one,
+  so they also get `deduplicate_insert = 'disable'`. A single-server
+  ClickHouse ignores these settings.
 - **A query stops when its visitor leaves.** Each API request queries
   ClickHouse with the request's own context. When the visitor closes the
   page or a script gives up, the API closes its connection to ClickHouse.

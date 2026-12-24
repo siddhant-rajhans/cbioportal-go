@@ -315,7 +315,50 @@ func (c *Client) InsertStream(insertSQL string, body io.Reader) error {
 }
 
 func (c *Client) post(query url.Values, body io.Reader) (string, error) {
-	u := c.baseURL + "/?" + withSessionSettings(c.withClientSettings(query)).Encode()
+	query = withSessionSettings(c.withClientSettings(query))
+	if query.Get("insert_deduplicate") == "0" {
+		known, err := c.hasDeduplicateInsert()
+		if err != nil {
+			return "", err
+		}
+		if known {
+			query.Set("deduplicate_insert", "disable")
+		}
+	}
+	return c.send(query, body)
+}
+
+// deduplicateInsertKnown is hasDeduplicateInsert's answer per server.
+var deduplicateInsertKnown sync.Map
+
+// hasDeduplicateInsert reports whether the server has the setting
+// deduplicate_insert, which replaced insert_deduplicate in ClickHouse 26.2:
+// a server with it deduplicates inserts unless the request says otherwise,
+// and an older one refuses a request that names it. Only 0 or 1 is an
+// answer; after any other, which ClickHouse Cloud has given (see
+// EnsureDatabase), the server is asked again.
+func (c *Client) hasDeduplicateInsert() (bool, error) {
+	if known, ok := deduplicateInsertKnown.Load(c.baseURL); ok {
+		return known.(bool), nil
+	}
+	var out string
+	for try := range 3 {
+		time.Sleep(time.Duration(try) * time.Second)
+		var err error
+		out, err = c.send(nil, strings.NewReader("SELECT count() FROM system.settings WHERE name = 'deduplicate_insert' FORMAT TabSeparated"))
+		if err != nil {
+			return false, fmt.Errorf("looking up the setting deduplicate_insert: %w", err)
+		}
+		if out = strings.TrimSpace(out); out == "0" || out == "1" {
+			deduplicateInsertKnown.Store(c.baseURL, out == "1")
+			return out == "1", nil
+		}
+	}
+	return false, fmt.Errorf("looking up the setting deduplicate_insert: unexpected answer %q", out)
+}
+
+func (c *Client) send(query url.Values, body io.Reader) (string, error) {
+	u := c.baseURL + "/?" + query.Encode()
 	req, err := http.NewRequestWithContext(c.context(), http.MethodPost, u, body)
 	if err != nil {
 		return "", err
@@ -395,7 +438,8 @@ func SetProcessSettings(settings map[string]string) {
 // once every replica applied them, and reads see every insert acknowledged before them. Inserts
 // are not deduplicated: a replicated table drops a block identical to one
 // inserted before, so re-ingesting an unchanged file after deleting its rows
-// would leave them deleted. Single-node servers ignore these settings.
+// would leave them deleted. For ClickHouse 26.2 and later, post adds
+// deduplicate_insert. Single-node servers ignore these settings.
 var ReplicaConsistentSettings = map[string]string{
 	"alter_sync": "2", "mutations_sync": "2", "lightweight_deletes_sync": "2", "select_sequential_consistency": "1", "insert_deduplicate": "0",
 }

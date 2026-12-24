@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"compress/gzip"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -13,6 +14,12 @@ import (
 	ch "github.com/cbioportal/cbioportal-go/internal/clickhouse"
 	"github.com/cbioportal/cbioportal-go/internal/ingest"
 )
+
+// TestMain gives the live tests cbioportal-import's settings.
+func TestMain(m *testing.M) {
+	ch.SetProcessSettings(ch.ReplicaConsistentSettings)
+	os.Exit(m.Run())
+}
 
 func TestStudyID(t *testing.T) {
 	dir := t.TempDir()
@@ -177,5 +184,67 @@ func TestLiveRun(t *testing.T) {
 	}
 	if !slices.ContainsFunc(logged, func(l string) bool { return strings.Contains(l, "full build") }) {
 		t.Errorf("no full build: %q", logged)
+	}
+}
+
+// TestLiveReimport imports a study again into staging tables that skip an
+// insert repeating an earlier one, even if its rows were deleted since, as
+// replicated tables do: no table may lose rows. The tables start to skip them
+// after the first import, so the third is the first that could lose rows.
+// Each time the expression file has another value, so it is staged again for
+// the same samples; the other files are unchanged.
+func TestLiveReimport(t *testing.T) {
+	base, db := liveDB(t, "reimport")
+	_, raw := liveDB(t, "reimport_raw")
+	_, ref := liveDB(t, "reimport_ref")
+	o := Options{URL: base, DB: db, RawDB: raw, RefDB: ref, Seed: goldenSeed(t), Logf: t.Logf}
+	c := ch.New(base, raw)
+	query := func(q string) []string {
+		t.Helper()
+		out, err := c.Execute(q)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return strings.Fields(out)
+	}
+
+	study := t.TempDir()
+	if err := os.CopyFS(study, os.DirFS(filepath.Join(golden, "studies", "golden_a"))); err != nil {
+		t.Fatal(err)
+	}
+	expression := filepath.Join(study, "data_mrna.txt")
+	data, err := os.ReadFile(expression)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// importWith imports the study with this value of TP53 in its first
+	// sample and returns the rows of each staging and portal table.
+	importWith := func(value string) map[string]string {
+		t.Helper()
+		if err := os.WriteFile(expression, bytes.Replace(data, []byte("7157\t1.5"), []byte("7157\t"+value), 1), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		res, err := Run(o, []string{study})
+		if err != nil || res.Count(Imported) != 1 || res.TransformErr != nil {
+			t.Fatalf("import with %s: %+v, %v", value, res, err)
+		}
+		rows := map[string]string{}
+		for _, table := range query("SELECT concat('`', database, '`.`', name, '`') FROM system.tables WHERE database IN ('" +
+			raw + "', '" + db + "') AND NOT startsWith(name, '_')") {
+			rows[table] = query("SELECT count() FROM " + table)[0]
+		}
+		return rows
+	}
+
+	want := importWith("1.5")
+	for _, table := range query("SELECT name FROM system.tables WHERE database = '" + raw + "' AND endsWith(engine, 'MergeTree')") {
+		query("ALTER TABLE `" + raw + "`.`" + table + "` MODIFY SETTING non_replicated_deduplication_window = 100")
+	}
+	importWith("2.5")
+	got := importWith("3.5")
+	for _, table := range slices.Sorted(maps.Keys(want)) {
+		if got[table] != want[table] {
+			t.Errorf("%s: %s rows after importing the study again, want %s", table, got[table], want[table])
+		}
 	}
 }
