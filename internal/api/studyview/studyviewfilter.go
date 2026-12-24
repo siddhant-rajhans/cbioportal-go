@@ -31,6 +31,7 @@ type studyViewFilter struct {
 	GenericAssayDataFilters      []genericAssayDataFilter      `json:"genericAssayDataFilters"`
 	GenericAssaySelectionFilters []genericAssaySelectionFilter `json:"genericAssaySelectionFilters"`
 	MutationDataFilters          []mutationDataFilter          `json:"mutationDataFilters"`
+	NamespaceDataFilters         []namespaceDataFilter         `json:"namespaceDataFilters"`
 	ClinicalEventFilters         []dataFilter                  `json:"clinicalEventFilters"`
 	CaseLists                    [][]string                    `json:"caseLists"`
 	GenomicProfiles              [][]string                    `json:"genomicProfiles"`
@@ -196,7 +197,7 @@ func (f studyViewFilter) scopeStudies() []string {
 func (f studyViewFilter) hasSubFilters() bool {
 	return len(f.ClinicalDataFilters) > 0 || len(f.CustomDataFilters) > 0 || len(f.GeneFilters) > 0 ||
 		len(f.StructuralVariantFilters) > 0 || len(f.GenomicDataFilters) > 0 || len(f.GenericAssayDataFilters) > 0 ||
-		len(f.GenericAssaySelectionFilters) > 0 || len(f.MutationDataFilters) > 0 ||
+		len(f.GenericAssaySelectionFilters) > 0 || len(f.MutationDataFilters) > 0 || len(f.NamespaceDataFilters) > 0 ||
 		len(f.ClinicalEventFilters) > 0 || len(f.CaseLists) > 0 || len(f.GenomicProfiles) > 0 ||
 		(f.PatientTreatmentFilters != nil && len(f.PatientTreatmentFilters.Filters) > 0) ||
 		(f.SampleTreatmentFilters != nil && len(f.SampleTreatmentFilters.Filters) > 0)
@@ -234,6 +235,7 @@ func (s Server) filterWhere(a *core.SQLArgs, f studyViewFilter) string {
 	for _, m := range f.MutationDataFilters {
 		preds = append(preds, c.mutationData(m))
 	}
+	preds = append(preds, c.namespaceData(f.NamespaceDataFilters)...)
 	preds = append(preds, c.sampleTreatments(f.SampleTreatmentFilters)...)
 	for _, g := range mergeDataFilters(f.GenomicDataFilters, func(g *genomicDataFilter) *[]dataFilterValue { return &g.Values }) {
 		if len(g.Values) == 0 {

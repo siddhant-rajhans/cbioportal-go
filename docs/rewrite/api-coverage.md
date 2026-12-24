@@ -290,7 +290,7 @@ These long lists get no paging, on purpose:
 | POST | `/api/custom-data-bin-counts/fetch` | ClinicalDataBinCountFilter | dataBinMethod | implemented | yes |  |
 | POST | `/api/structuralvariant-counts/fetch` | StudyViewFilter |  | implemented | yes |  |
 | POST | `/api/clinical-data-table/fetch` | StudyViewFilter | paging, sort, searchTerm | implemented | yes |  |
-| POST | `/api/namespace-data-counts/fetch` | NamespaceDataCountFilter |  | implemented | yes | Applies `namespaceDataFilters` the same way Java's older filter code does. |
+| POST | `/api/namespace-data-counts/fetch` | NamespaceDataCountFilter |  | implemented | yes | Applies `namespaceDataFilters` as every study view endpoint does. |
 | POST | `/api/survival-data/fetch` | SurvivalRequest |  | implemented | yes |  |
 | POST | `/api/treatments/patient` | StudyViewFilter | tier | implemented | yes |  |
 | POST | `/api/treatments/sample` | StudyViewFilter | tier | implemented | yes |  |

@@ -22,12 +22,12 @@ them, go answers as Java does.
 Every fix and every added parameter is listed here, most with a test that
 keeps it working.
 
-**Summary.** The page has 160 entries:
+**Summary.** The page has 161 entries:
 
 | What go does | Entries | Meaning |
 |---|---|---|
 | Copied | 86 | go does the same thing as Java, on purpose. |
-| Fixed in go | 62 | Java gives an error or wrong data, or ignores a paging or sorting parameter, and go gives the right answer. |
+| Fixed in go | 63 | Java gives an error or wrong data, or ignores a paging or sorting parameter, and go gives the right answer. |
 | Added in go | 1 | go accepts a parameter that Java's endpoint does not have, so Java ignores it. Without the parameter, go answers as Java does. |
 | Can't match | 10 | Java gives a random or changing answer, so go cannot give the same one. |
 | Does not apply | 1 | The quirk has no counterpart in go. |
@@ -85,7 +85,7 @@ A few more terms used below:
 
 ## What go fixes
 
-This table collects all 59 fixes in one place (the two trailing-slash
+This table collects all 63 fixes in one place (the two trailing-slash
 entries share a row). It shows what a client gets
 from go that it would not get from Java. Most fixes are in the API. The
 last four are in the importer: go keeps data that Java throws away or
@@ -123,6 +123,7 @@ refuses, or stores less where Java stores empty rows.
 | A clinical data filter on an attribute none of the studies has, on the `/api/legacy/` study view endpoints | Java drops the filter and answers for every sample. | go applies it, so no sample matches, as Java's newer endpoints do. |
 | A generic assay selection filter (a categorical entity, such as an arm-level copy number status), on the endpoints that use the legacy filter code | Java drops the filter and answers for every sample the other filters keep. | go applies it. |
 | A Study View structural variant pair filter on the column-store endpoints | The selection ignores the pair and includes samples without it. | go requires both partners on the same event in the selected profiles. |
+| A Study View filter on a custom annotation column (`namespaceDataFilters`), on the column-store endpoints | Java drops the filter and answers for every sample the other filters keep. | go applies it. |
 | A gene filter whose query lists two or more alterations | Java also selects the samples with any later alteration in any gene. | go selects the samples with one of the alterations in that gene. |
 | A mutation status on a Study View gene filter | Java selects samples with any mutation in the gene. | go requires a mutation in that gene with a selected status. |
 | Alteration filter that selects none of a group of options (no driver, VUS or unknown oncogenicity, or no tier), in the mutated genes and alteration enrichments | Java skips the whole filter unless another option is partly selected, so selecting nothing answers every row, while selecting only one option filters. | go keeps the flag in force, so selecting nothing keeps no row. |
@@ -344,6 +345,7 @@ asks every crawler to stay away and the sitemaps answer 404, whatever
 | Namespace attributes are read from one record per table and study, picked at random. | NamespaceMapper | Fixed in go. go reads every record. | TestContractNamespaceAttributes |
 | A generic assay selection filter, such as `1q_status` = `Gain` of the `armlevel_cna` profile, is dropped on `clinical-data-table/fetch` and the `/api/legacy/` study view endpoints, so they answer for every sample the other filters keep. For `brca_tcga_pan_can_atlas_2018`, `1q_status` = `Loss` with a MYC mutation filter gives 3 samples, as the mutation filter alone does, instead of none. The newer endpoints, such as `clinical-data-counts/fetch`, apply it. | StudyViewFilterApplier (it has no step for `genericAssaySelectionFilters`) | Fixed in go. go applies the filter on every endpoint. | TestContractGenericAssaySelectionFilter, known.go |
 | The column-store Study View filter omits `structuralVariantFilters`. | ClickhouseStudyViewFilterMapper | Fixed in go. Pairs in one group are alternatives. A sample must match every group. | TestContractFilterStructuralVariantPairs |
+| The column-store Study View filter omits `namespaceDataFilters`, the selections in custom annotation columns. For `mel_iatlas_riaz_nivolumab_2017`, `Neoantigen.HLA_Allele` = `HLA-A02:05` gives all 107 samples instead of 1. Some endpoints, such as `clinical-data-table/fetch`, `namespace-data-counts/fetch` and `treatments/sample`, use older filter code. It applies the filter, but starts over with the next selection when no sample passes the ones before. | ClickhouseStudyViewFilterMapper, StudyViewFilterApplier (`filterNamespaceData`) | Fixed in go. go applies the filter on every endpoint. Values in one list are alternatives. A sample must pass every list. | TestContractFilterNamespaceData, known.go |
 | A gene filter whose query lists two or more alterations, such as `AMP` and `HOMDEL`, selects the samples with the first alteration in that gene, and also the samples with any later alteration in any gene. For `acc_tcga`, TP53 with `["AMP", "HOMDEL"]` gives 76 samples instead of 1. | ClickhouseStudyViewFilterMapper (`sampleUniqueIdsFromStudyViewFilter`, the gene filter): it writes `gene = X AND (cna = a) OR (cna = b)`, and AND binds tighter than OR | Fixed in go. go requires the gene for every alteration. | TestContractFilterGeneSeveralAlterations, known.go |
 | A somatic-only gene filter also selects samples with only germline or unknown-status mutations in that gene. | ClickhouseStudyViewFilterMapper checks the gene and copy-number codes but ignores the mutation status on each query. | Fixed in go. Each gene uses its own status selection, even when the table settings change. | TestContractFilterGeneMutationStatus |
 | An alteration filter that selects none of the driver options (`includeDriver`, `includeVUS` and `includeUnknownOncogenicity` all false), or none of the tiers (every tier off and `includeUnknownTier` false), is skipped for mutated genes, CNA genes and alteration enrichments unless another option is partly selected. The request then answers every row, while turning off only two of the three options filters. For `acc_tcga_pan_can_atlas_2018`, no driver, no VUS and no unknown oncogenicity in alteration enrichments of a few samples gives 3782 genes in Java and none in go. | AlterationFilterHelper (`shouldApplyMutationAlterationFilter`, `shouldApplyCnaAlterationFilter`), ClickhouseAlterationFilterMapper | Fixed in go. go always applies the flags. | TestTierClause, TestContractAlterationFilterTiers, known.go |

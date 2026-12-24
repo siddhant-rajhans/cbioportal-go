@@ -3,6 +3,7 @@ package studyview
 import (
 	"fmt"
 	"net/http"
+	"slices"
 	"sort"
 	"strings"
 
@@ -228,10 +229,7 @@ type namespaceDataFilter struct {
 func (s Server) namespaceDataCountsFetch(w http.ResponseWriter, r *http.Request) {
 	var f struct {
 		Attributes      []NamespaceAttribute `json:"attributes"`
-		StudyViewFilter struct {
-			studyViewFilter
-			NamespaceDataFilters []namespaceDataFilter `json:"namespaceDataFilters"`
-		} `json:"studyViewFilter"`
+		StudyViewFilter studyViewFilter      `json:"studyViewFilter"`
 	}
 	core.ReadBody(r, &f)
 	type sample struct {
@@ -241,7 +239,7 @@ func (s Server) namespaceDataCountsFetch(w http.ResponseWriter, r *http.Request)
 	args := core.NewArgs()
 	samples, err := core.QueryA[sample](s.CH, fmt.Sprintf(
 		"SELECT cancer_study_identifier AS studyId, sample_stable_id AS sampleId FROM %s "+
-			"ORDER BY cancer_study_identifier, sample_stable_id", s.filterFrom(args, f.StudyViewFilter.studyViewFilter)), args)
+			"ORDER BY cancer_study_identifier, sample_stable_id", s.filterFrom(args, f.StudyViewFilter)), args)
 	if err != nil {
 		core.Fail(w, r, err)
 		return
@@ -249,12 +247,6 @@ func (s Server) namespaceDataCountsFetch(w http.ResponseWriter, r *http.Request)
 	ids := make([]core.Identifier, len(samples))
 	for i, sm := range samples {
 		ids[i] = core.Identifier{StudyID: sm.StudyID, SampleID: sm.SampleID}
-	}
-	if len(f.StudyViewFilter.NamespaceDataFilters) > 0 {
-		if ids, err = s.applyNamespaceDataFilters(ids, f.StudyViewFilter.NamespaceDataFilters); err != nil {
-			core.Fail(w, r, err)
-			return
-		}
 	}
 	out := []*NamespaceDataCountItem{}
 	if len(ids) == 0 {
@@ -281,81 +273,34 @@ func (s Server) namespaceDataCountsFetch(w http.ResponseWriter, r *http.Request)
 	core.WriteJSON(w, out)
 }
 
-// applyNamespaceDataFilters ports StudyViewFilterApplier.filterNamespaceData:
-// a sample passes one list of values when any of its (upper-cased) values for
-// the attribute is among them, or it has none and "NA" is selected. Each list
-// is applied to the full sample set; the first non-empty result seeds the
-// selection and later results are intersected with it.
-func (s Server) applyNamespaceDataFilters(ids []core.Identifier, filters []namespaceDataFilter) ([]core.Identifier, error) {
-	if len(ids) == 0 {
-		return ids, nil
-	}
-	args := core.NewArgs()
-	scope := samplePairsScope(args, ids)
-	type valueRow struct {
-		StudyID  string `json:"study_id"`
-		SampleID string `json:"sample_id"`
-		Value    string `json:"value"`
-	}
-	values := map[string]map[string][]string{}
-	for _, nf := range filters {
-		attr := nf.OuterKey + nf.InnerKey
-		if values[attr] != nil {
-			continue
-		}
-		rows, err := core.QueryA[valueRow](s.CH, fmt.Sprintf(
-			"SELECT DISTINCT study_id, sample_id, value FROM (%s) WHERE has",
+// namespaceData selects samples by their values for custom columns, compared
+// upper-cased as in Java's StudyViewFilterApplier.filterNamespaceData. A sample
+// passes a list of values when one of its records has one of them, or when none
+// has a value and "NA" is selected. It must pass every list.
+func (c filterCompiler) namespaceData(filters []namespaceDataFilter) []string {
+	var out []string
+	for _, f := range filters {
+		withValue := fmt.Sprintf("SELECT concat(study_id, '_', sample_id) FROM (%s) WHERE has AND value != 'null'",
 			namespaceRows(fmt.Sprintf("study_id, sample_id, %s AS has, %s AS value",
-				nsHas(args, nf.OuterKey, nf.InnerKey), nsValue(args, nf.OuterKey, nf.InnerKey)), scope)), args)
-		if err != nil {
-			return nil, err
-		}
-		m := map[string][]string{}
-		for _, row := range rows {
-			k := core.CaseKey(row.StudyID, row.SampleID)
-			m[k] = append(m[k], strings.ToUpper(row.Value))
-		}
-		values[attr] = m
-	}
-	var selected []core.Identifier
-	for _, nf := range filters {
-		byCase := values[nf.OuterKey+nf.InnerKey]
-		for _, list := range nf.Values {
-			want := map[string]bool{}
-			for _, v := range list {
-				if v.Value != nil {
-					want[strings.ToUpper(*v.Value)] = true
-				}
-			}
-			var pass []core.Identifier
-			for _, id := range ids {
-				vals, ok := byCase[core.CaseKey(id.StudyID, id.SampleID)]
-				hit := !ok && want["NA"]
-				for _, v := range vals {
-					hit = hit || want[v]
-				}
-				if hit {
-					pass = append(pass, id)
-				}
-			}
-			if len(selected) == 0 {
-				selected = pass
+				nsHas(c.a, f.OuterKey, f.InnerKey), nsValue(c.a, f.OuterKey, f.InnerKey)), "study_id IN "+c.studyIn))
+		for _, list := range f.Values {
+			if len(list) == 0 {
 				continue
 			}
-			keep := map[core.Identifier]bool{}
-			for _, id := range pass {
-				keep[id] = true
-			}
-			kept := selected[:0]
-			for _, id := range selected {
-				if keep[id] {
-					kept = append(kept, id)
+			var values []string
+			for _, v := range list {
+				if v.Value != nil {
+					values = append(values, strings.ToUpper(*v.Value))
 				}
 			}
-			selected = kept
+			pred := fmt.Sprintf("sample_unique_id IN (%s AND upperUTF8(value) IN %s)", withValue, c.a.Strs(values))
+			if slices.Contains(values, "NA") {
+				pred += fmt.Sprintf(" OR sample_unique_id NOT IN (%s)", withValue)
+			}
+			out = append(out, pred)
 		}
 	}
-	return selected, nil
+	return out
 }
 
 // namespaceDataFetch serves POST /api/namespace-data/fetch
