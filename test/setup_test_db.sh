@@ -18,6 +18,14 @@ CH="${CLICKHOUSE_URL:-http://localhost:18123}"
 STUDIES=(ascn-test-study study_hg38 genepanel_test_study study_es_0 lgg_ucsf_2014_test_generic_assay)
 
 cd "$(dirname "$0")/.."
+
+# Proof only: replace the job's ClickHouse 25.3 by 26.8 on the same port.
+docker stop $(docker ps -q --filter publish=18123)
+docker run -d -p 18123:8123 -e CLICKHOUSE_SKIP_USER_SETUP=1 clickhouse/clickhouse-server:26.8
+for i in $(seq 1 60); do curl -sf "$CH/ping" && break; sleep 1; done
+curl -s "$CH" --data-binary "SELECT version()"
+curl -s "$CH" --data-binary "SELECT name, value, default FROM system.settings WHERE name IN ('compatibility', 'insert_deduplicate', 'deduplicate_insert', 'deduplicate_insert_select', 'async_insert', 'wait_for_async_insert')"
+
 go build -o bin/cbioportal-import ./cmd/cbioportal-import
 
 bin/cbioportal-import load-reference "$SEED" --db "$REF_DB" --url "$CH"
@@ -32,3 +40,6 @@ done
 curl -sf "$CH" --data-binary "ALTER TABLE \`$RAW_DB\`.cancer_study ADD COLUMN IF NOT EXISTS status String"
 curl -sf "$CH" --data-binary "ALTER TABLE \`$RAW_DB\`.cancer_study UPDATE status = '0' WHERE study_id = 'study_hg38' SETTINGS mutations_sync = 1"
 bin/cbioportal-import transform --raw-db "$RAW_DB" --db "$DB" --ref-db "$REF_DB" --url "$CH"
+
+# Proof only: the import tests, whatever the contract tests do later.
+CLICKHOUSE_TEST_URL="$CH" go test -v ./internal/studyimport/ -run Live || true
