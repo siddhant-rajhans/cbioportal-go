@@ -60,6 +60,20 @@ func sameSortValues(a, b any, spec sortValuesSpec) bool {
 	return true
 }
 
+// missingMoved reports whether A and B are clinical table pages with the same
+// number of samples, and A's has more values of the sorted field: the samples
+// without a value stand last in A and first in B.
+func missingMoved(a, b any, spec sortValuesSpec) bool {
+	samples := func(v any) int {
+		doc, _ := v.(map[string]any)
+		table, _ := doc["byUniqueSampleKey"].(map[string]any)
+		return len(table)
+	}
+	va, _ := collectSortValues(a, spec)
+	vb, _ := collectSortValues(b, spec)
+	return samples(a) == samples(b) && len(va) > len(vb)
+}
+
 // collectSortValues returns the values in document order, and whether an
 // object held values under more than one key.
 func collectSortValues(v any, spec sortValuesSpec) (values []string, inMap bool) {

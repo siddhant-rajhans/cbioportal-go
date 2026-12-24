@@ -39,6 +39,8 @@ func TestExpect(t *testing.T) {
 		{"GET", "/api/patients?pageSize=5&pageNumber=0&keyword=TCGA-OR-A5J", "", "sortvalues=patientId known-if-same-sort-values="},
 		{"GET", "/api/samples?keyword=ar", "", ""},
 		{"POST", "/api/clinical-data-table/fetch?pageSize=500&sortBy=X", "{}", "sortvalues=value:clinicalAttributeId=X known-if-same-sort-values="},
+		{"POST", "/api/clinical-data-table/fetch?pageSize=500&pageNumber=0&sortBy=X&direction=ASC", "{}", `the sort values are the same" known-if-missing-moved="Java lists the samples without a value`},
+		{"POST", "/api/clinical-data-table/fetch?pageSize=500&pageNumber=1&sortBy=X&direction=ASC", "{}", `the sort values are the same" known-if-same-shape="Java lists the samples without a value`},
 		{"POST", "/api/clinical-data-table/fetch?pageSize=500&sortBy=patientId", "{}", "sortvalues=patientId:once known-if-same-sort-values="},
 		{"POST", "/api/clinical-data-table/fetch?pageSize=500&sortBy=sampleId", "{}", "sortvalues=sampleId:once known-if-same-sort-values="},
 		{"POST", "/api/clinical-data-table/fetch?pageSize=500&sortBy=A%20B", "{}", `known="Java orders by the sort value only`},

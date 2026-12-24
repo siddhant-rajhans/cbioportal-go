@@ -60,6 +60,10 @@ type requestOptions struct {
 	// on it fill the page.
 	SortValues            string
 	KnownIfSameSortValues string
+	// KnownIfMissingMoved is the reason of a difference accepted only when A
+	// and B are clinical table pages with the same number of samples and A's
+	// has more values of the SortValues field.
+	KnownIfMissingMoved string
 	// KnownIfSameSet is the reason of a difference accepted only when A and
 	// B hold the same elements in another order, where Java leaves the order
 	// unspecified.
@@ -90,7 +94,8 @@ type requestOptions struct {
 // (a status difference accepted when A succeeds and B fails),
 // sortvalues=KEY[:WHEREKEY=WHEREVALUE] with known-if-same-sort-values="reason"
 // (a difference accepted when both answers hold the same values of the sort
-// field),
+// field) or known-if-missing-moved="reason" (a difference accepted when both
+// clinical tables have as many samples, but A's more values of that field),
 // known-if-a-subset="reason" (a difference accepted when every element of
 // A's array is in B's, which has more) and known-if-b-subset="reason" (the
 // same with A and B swapped).
@@ -176,7 +181,8 @@ func parseHeader(h string) (request, error) {
 		`known-if-a-subset="`: &req.Opts.KnownIfASubset, `known-if-b-subset="`: &req.Opts.KnownIfBSubset,
 		`known-if-na-multiple="`: &req.Opts.KnownIfNAMultiple, `known-if-mixed-level="`: &req.Opts.KnownIfMixedLevel,
 		`known-if-same-sort-values="`: &req.Opts.KnownIfSameSortValues, `known-if-same-set="`: &req.Opts.KnownIfSameSet,
-		`known-if-same-shape="`: &req.Opts.KnownIfSameShape}
+		`known-if-missing-moved="`: &req.Opts.KnownIfMissingMoved,
+		`known-if-same-shape="`:    &req.Opts.KnownIfSameShape}
 	for rest != "" {
 		var tok string
 		if prefix, _, ok := strings.Cut(rest, `"`); ok {

@@ -491,6 +491,8 @@ func compareResponses(rq request, ra, rb response, opts compareOptions) result {
 		res.Outcome, res.Known = known, rq.Opts.KnownIfBSubset
 	case rq.Opts.KnownIfSameSortValues != "" && hasSameSortValues(ja, jb, rq.Opts.SortValues):
 		res.Outcome, res.Known = known, rq.Opts.KnownIfSameSortValues
+	case rq.Opts.KnownIfMissingMoved != "" && hasMissingMoved(ja, jb, rq.Opts.SortValues):
+		res.Outcome, res.Known = known, rq.Opts.KnownIfMissingMoved
 	case rq.Opts.KnownIfSameSet != "" && ja != nil && jb != nil && sameSet(ja, jb, opts):
 		res.Outcome, res.Known = known, rq.Opts.KnownIfSameSet
 	case rq.Opts.KnownIfSameShape != "" && sameShape(ra.reader(), rb.reader()):
@@ -507,6 +509,12 @@ func compareResponses(rq request, ra, rb response, opts compareOptions) result {
 func hasSameSortValues(a, b any, option string) bool {
 	spec, ok := parseSortValues(option)
 	return ok && a != nil && b != nil && sameSortValues(a, b, spec)
+}
+
+// hasMissingMoved is missingMoved for the sortvalues option.
+func hasMissingMoved(a, b any, option string) bool {
+	spec, ok := parseSortValues(option)
+	return ok && missingMoved(a, b, spec)
 }
 
 // sameSet reports whether A and B hold the same elements when the order of

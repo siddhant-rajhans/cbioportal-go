@@ -22,14 +22,14 @@ them, go answers as Java does.
 Every fix and every added parameter is listed here, most with a test that
 keeps it working.
 
-**Summary.** The page has 160 entries:
+**Summary.** The page has 162 entries:
 
 | What go does | Entries | Meaning |
 |---|---|---|
 | Copied | 86 | go does the same thing as Java, on purpose. |
-| Fixed in go | 62 | Java gives an error or wrong data, or ignores a paging or sorting parameter, and go gives the right answer. |
+| Fixed in go | 63 | Java gives an error or wrong data, or ignores a paging or sorting parameter, and go gives the right answer. |
 | Added in go | 1 | go accepts a parameter that Java's endpoint does not have, so Java ignores it. Without the parameter, go answers as Java does. |
-| Can't match | 10 | Java gives a random or changing answer, so go cannot give the same one. |
+| Can't match | 11 | Java gives a random or changing answer, so go cannot give the same one. |
 | Does not apply | 1 | The quirk has no counterpart in go. |
 
 A test checks 84 of the 86 copied entries. The two without a test are the
@@ -85,7 +85,7 @@ A few more terms used below:
 
 ## What go fixes
 
-This table collects all 59 fixes in one place (the two trailing-slash
+This table collects all 63 fixes in one place (the two trailing-slash
 entries share a row). It shows what a client gets
 from go that it would not get from Java. Most fixes are in the API. The
 last four are in the importer: go keeps data that Java throws away or
@@ -117,6 +117,7 @@ refuses, or stores less where Java stores empty rows.
 | `treatments/patient` for studies that share patient ids | Java lists the other study's samples under a treated patient, and counts the patient once. | go keeps each study's patients and samples apart. |
 | Alteration enrichments across gene panels | When no sample of a group has a gene altered, Java counts every sample of the group as profiled for it, even samples whose panel lacks the gene. This changes the p-value. | go counts only the samples profiled for the gene. |
 | Clinical table without `pageSize` | Java returns no samples, but the full total count. | go returns every sample. |
+| Clinical table sorted by a text attribute | Java puts the samples without a value first in ascending order. The Clinical Data tab loads the first 500 rows only, so they can all be empty. | go puts them last in both directions, as for a NUMBER attribute. |
 | Alteration enrichments, a gene profiled in fewer than two groups | Java gives the gene p = 0, the most significant value, although nothing was compared. | go gives no p-value. |
 | Age bins in `clinical-data-bin-counts` for an attribute whose id ends with `_AGE` | Java does not treat it as an age, so its first bin does not start at 18. | go starts the first bin at 18, as for other age attributes. |
 | A numerical filter whose bins cover every number, on the newer study view endpoints, and a genomic or generic assay filter after one with a numerical bin | Java also selects the samples without a number. With NA also selected, it selects only those. A later filter of only NA selects every sample with data. | go selects the samples in the bins, and NA when selected, as Java's `/api/legacy/` endpoints do. |
@@ -255,7 +256,7 @@ asks every crawler to stay away and the sitemaps answer 404, whatever
 | The patient keyword search is case-sensitive, and `_` matches any single character. | PatientMapper on ClickHouse | Copied. | TestContractPatientKeywordLike |
 | Clinical attribute counts count rows. A patient attribute is counted once for each selected sample of that patient. | ClinicalAttributeMapper.getClinicalAttributeCountsBySampleIds | Copied. | TestContractClinicalAttributeCountsPerSample |
 | The clinical table's search is case-sensitive. | ClinicalDataMapper.searchedAttributeData | Copied. | TestContractClinicalDataTablePages |
-| The clinical table sorted by a text attribute puts the samples without a value first in ascending order and last in descending order. A NUMBER attribute puts them last either way. | ClinicalDataMapper `sortAttributeData`: the left join fills a missing text value with the empty string, while `toFloat64OrNull` keeps NULL | Copied. | TestContractClinicalDataTableMissingStringValue |
+| The clinical table sorted by a text attribute puts the samples without a value first in ascending order and last in descending order. A NUMBER attribute puts them last either way, and so did a text attribute on MySQL, before v7. | ClinicalDataMapper `sortAttributeData`: the left join fills a missing text value with the empty string, while `toFloat64OrNull` keeps NULL | Fixed in go. go puts them last in both directions. | TestContractClinicalDataTableMissingStringValue, known.go |
 | `POST /api/clinical-data/fetch` without `identifiers` fails with a 500: the controller reads the identifiers of a filter that has none. | ClinicalDataController.fetchClinicalData | Fixed in go. go answers with an empty list. | TestClinicalDataFetchWithoutIdentifiers, known.go |
 | The clinical table fails with a 500 when `sortBy` is not an attribute. | StudyViewController clinical table; fixtures | Fixed in go. go answers with the table. | TestClinicalTableUnknownSortAttribute |
 | A samples or patients filter with a unique key that is not base64 (`bogus`, `!!!!`) fails with a 500 and Spring's error body. The JDK's strict decoder throws while the request interceptor reads the keys. A key that decodes but has no `:` is skipped. | UniqueKeyExtractor.extractUniqueKeys, Encoder.decodeBase64 | Copied. | TestContractFetchUniqueKeysDecoding, TestAnyUndecodableKey |
@@ -287,7 +288,8 @@ asks every crawler to stay away and the sitemaps answer 404, whatever
 | `clinical-events` and `resource-data` of a patient, and `resource-data` of a sample, answer 404 for an unknown study, patient or sample ("Study not found: ...", "Patient not found in study ...: ...", "Sample not found in study ...: ..."). The same holds for the study-level `resource-data`, `resource-data-all` and `resource-definitions`, and for `projection=META` of a patient's events. | ClinicalEventServiceImpl, ResourceDataServiceImpl, ResourceDefinitionServiceImpl (`getPatientInStudy`, `getSampleInStudy`, `studyExists`) | Copied. | TestContractUnknownEntityOfEventsAndResources |
 | `mutation-counts-by-position/fetch` with an empty list is a 400 ("mutationPositionIdentifiers size must be between 1 and 10000000"). | MutationCountController (`@Size(min = 1)`) | Copied. | TestContractMutationCountsByPositionEmptyList |
 | `clinical-attributes/counts/fetch` wants a `sampleListId` or `sampleIdentifiers`, not both and not neither. `namespace-attributes/counts/fetch` wants both `sampleIdentifiers` and `namespaceAttributes`. A body that breaks this, or has an empty `sampleIdentifiers`, is a 400. | ClinicalAttributeCountFilter, NamespaceAttributeCountFilter (`@AssertTrue`, `@Size`) | Copied. | TestContractAttributeCountFilters, TestReadInterceptedFilters |
-| `GET /api/studies/{studyId}/resource-definitions/{resourceId}` for a resource definition that does not exist is a 404 "Resource not found: ...", which names only the resource id. | GlobalExceptionHandler (ResourceDefinitionNotFoundException) | Copied. | TestContractResourceDefinitionNotFound || In `mutation-data-counts`, only SUMMARY counts samples as mutated or not mutated. ID counts by mutation type, the same as DETAILED. | ColumnarStoreStudyViewController | Copied. | TestOracleProjectionBehaviour |
+| `GET /api/studies/{studyId}/resource-definitions/{resourceId}` for a resource definition that does not exist is a 404 "Resource not found: ...", which names only the resource id. | GlobalExceptionHandler (ResourceDefinitionNotFoundException) | Copied. | TestContractResourceDefinitionNotFound |
+| In `mutation-data-counts`, only SUMMARY counts samples as mutated or not mutated. ID counts by mutation type, the same as DETAILED. | ColumnarStoreStudyViewController | Copied. | TestOracleProjectionBehaviour |
 | A sample's molecular data come in the order of Java's internal entity ids, not in Entrez id order. | MolecularDataServiceImpl (`genetic_alteration` key order) | Copied. | TestContractMolecularDataGeneticEntityOrder |
 | `GET /api/studies/{studyId}/samples/{sampleId}/copy-number-segments` for a sample that does not exist is a 404 "Sample not found in study ...: ...", and for a study that does not exist a 404 "Study not found: ...". This also holds for `projection=META`. | CopyNumberSegmentServiceImpl (`sampleService.getSampleInStudy`) | Copied. | TestContractSegmentsUnknownSample |
 | `co-expressions/fetch` needs a body with exactly one of `entrezGeneId` and `genesetId`, exactly one of `sampleListId` and `sampleIds`, and a `sampleIds` list that is not empty. Each broken rule is a 400 with its own message (for example "eitherEntrezGeneIdOrGenesetIdPresent must be true"). An empty `sampleIds` counts as present, so it also breaks the "exactly one" rule when `sampleListId` is given. A body with a property the filter lacks, a `null` body and an empty body give the malformed-payload 400. The profile parameters are checked first, then the body, then `threshold`. When several rules are broken at once, Java reports one of them at random (see Nondeterminism). | CoExpressionFilter (`@AssertTrue`, `@Size`) | Copied. | TestContractCoExpressionBody |

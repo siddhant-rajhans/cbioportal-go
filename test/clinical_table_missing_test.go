@@ -1,51 +1,46 @@
 package contract
 
 import (
+	"slices"
 	"strconv"
 	"testing"
 )
 
-// ClickHouse fills the sort value of a sample without a string attribute with
-// the empty string when the sort data is left-joined (only a NUMBER attribute
-// is parsed with toFloat64OrNull and so stays NULL), so such samples come
-// first in ascending order and last in descending order.
+// The clinical table lists the samples without a value last in both
+// directions, for a text attribute as for a NUMBER attribute. In Java the left
+// join of the sort data fills a missing text with the empty string, which NULLS
+// LAST does not move, so those samples come first in ascending order.
 func TestContractClinicalDataTableMissingStringValue(t *testing.T) {
 	requireAPI(t)
+	// textValues returns the values of an attribute on a table page, sorted.
+	textValues := func(page map[string][]map[string]any, attr string) []string {
+		var out []string
+		for _, cells := range page {
+			for _, c := range cells {
+				if c["clinicalAttributeId"] == attr {
+					out = append(out, c["value"].(string))
+				}
+			}
+		}
+		slices.Sort(out)
+		return out
+	}
 	all := clinicalTable(t, "pageSize=10000&sortBy=sampleId")
-	present := map[string]map[string]bool{}
-	text := map[string]bool{}
-	for key, cells := range all {
-		for _, c := range cells {
-			attr, value := c["clinicalAttributeId"].(string), c["value"].(string)
-			if present[attr] == nil {
-				present[attr] = map[string]bool{}
-			}
-			present[attr][key] = true
-			if _, err := strconv.ParseFloat(value, 64); err != nil {
-				text[attr] = true
-			}
+	for _, attr := range []string{"SUBTYPE", "OS_STATUS"} { // a sample and a patient attribute
+		values := textValues(all, attr)
+		if len(values) < 2 || len(values) == len(all) {
+			t.Fatalf("%s: want a value on some of the %d samples, got %d", attr, len(all), len(values))
+		}
+		for direction, firstTwo := range map[string][]string{"ASC": values[:2], "DESC": values[len(values)-2:]} {
+			t.Run(attr+" "+direction, func(t *testing.T) {
+				order := "&sortBy=" + attr + "&direction=" + direction
+				wantEq(t, textValues(clinicalTable(t, "pageSize=2"+order), attr), firstTwo)
+				// A page as long as the number of values holds exactly the samples with one.
+				page := clinicalTable(t, "pageSize="+strconv.Itoa(len(values))+order)
+				if n := len(textValues(page, attr)); n != len(values) {
+					t.Errorf("%d of the first %d samples have a value", n, len(values))
+				}
+			})
 		}
 	}
-	for attr := range text {
-		missing := len(all) - len(present[attr])
-		if missing == 0 {
-			continue
-		}
-		first := clinicalTable(t, "pageSize="+strconv.Itoa(missing)+"&sortBy="+attr+"&direction=ASC")
-		wantEq(t, len(first), missing)
-		for key := range first {
-			if present[attr][key] {
-				t.Errorf("%s ascending: sample %s has a value but is among the first %d, where the samples without one belong", attr, key, missing)
-			}
-		}
-		rest := len(all) - missing
-		descending := clinicalTable(t, "pageSize="+strconv.Itoa(rest)+"&sortBy="+attr+"&direction=DESC")
-		for key := range descending {
-			if !present[attr][key] {
-				t.Errorf("%s descending: sample %s has no value but is among the first %d", attr, key, rest)
-			}
-		}
-		return
-	}
-	t.Skip("no text sample attribute is missing on some samples of the fixture")
 }
