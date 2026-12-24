@@ -92,6 +92,7 @@ var (
 	isStudyClinical                  = pathIs(`^/api/studies/[^/]+/clinical-data$`)
 	isStudiesFetch                   = pathIs(`^/api/studies/fetch$`)
 	isClinicalTable                  = pathIs(`^/api/clinical-data-table/fetch$`)
+	usesFilterApplier                = pathIs(`^/api/((clinical-data-table|namespace-data-counts|structuralvariant-counts|custom-data(-bin)?-counts)/fetch|treatments/(patient|sample))$`)
 	isProfileSamples                 = pathIs(`^/api/molecular-profile-sample-counts/fetch$`)
 	isCaseListCounts                 = pathIs(`^/api/sample-lists-counts/fetch$`)
 	isListMutations                  = pathIs(`^/api/molecular-profiles/[^/]+/mutations(/fetch)?$`)
@@ -283,6 +284,13 @@ func studyViewFilterOf(body string) map[string]json.RawMessage {
 func hasGenericAssaySelection(body string) bool {
 	var filters []json.RawMessage
 	return json.Unmarshal(studyViewFilterOf(body)["genericAssaySelectionFilters"], &filters) == nil && len(filters) > 0
+}
+
+// hasNamespaceDataFilter reports a study view filter with a selection in a
+// custom annotation column.
+func hasNamespaceDataFilter(body string) bool {
+	var filters []json.RawMessage
+	return json.Unmarshal(studyViewFilterOf(body)["namespaceDataFilters"], &filters) == nil && len(filters) > 0
 }
 
 // hasMultiAlterationGeneQuery reports a study view filter with a gene filter
@@ -571,6 +579,14 @@ var expectations = []expectation{
 			return m == "POST" && !isLegacyPost(p) && hasMultiAlterationGeneQuery(b)
 		},
 		options: `known="Java's ClickhouseStudyViewFilterMapper renders a gene query with two or more alterations as gene = X AND (cna = a) OR (cna = b), so every alteration after the first matches any gene; go requires the gene for every alteration (Fixed in go; docs/rewrite/java-quirks.md)"`,
+	},
+	{
+		// Java's older filter code applies the filter. It serves the legacy
+		// endpoints and those of usesFilterApplier.
+		match: func(m, p string, q url.Values, b string) bool {
+			return m == "POST" && !isLegacyPost(p) && !usesFilterApplier(p) && hasNamespaceDataFilter(b)
+		},
+		options: `known="Java's ClickhouseStudyViewFilterMapper has no condition for namespaceDataFilters, so it answers for every sample the other filters keep; go applies the filter, as Java's legacy StudyViewFilterApplier does (Fixed in go; docs/rewrite/java-quirks.md)"`,
 	},
 	{
 		match: func(m, p string, q url.Values, b string) bool { return isMissingProxy(p) },

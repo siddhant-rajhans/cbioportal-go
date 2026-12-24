@@ -89,6 +89,44 @@ func TestContractNamespaceDataCounts(t *testing.T) {
 	wantEq(t, items[0]["counts"], []any{map[string]any{"value": "2", "count": 1.0, "totalCount": 1.0}})
 }
 
+// A Study View filter on a custom column selects the samples with one of the
+// values in a list. A sample must pass every list. "NA" selects the samples
+// without a value.
+func TestContractFilterNamespaceData(t *testing.T) {
+	requireAPI(t)
+	type filter = map[string]any
+	type list = []string
+	column := func(outer, inner string, lists ...list) filter {
+		values := make([][]filter, len(lists))
+		for i, l := range lists {
+			for _, v := range l {
+				values[i] = append(values[i], filter{"value": v})
+			}
+		}
+		return filter{"outerKey": outer, "innerKey": inner, "values": values}
+	}
+	count := func(filters ...filter) int {
+		t.Helper()
+		return filteredCount(t, es0(filter{"namespaceDataFilters": filters}))
+	}
+	// Columns of a mutation, two structural variants and an amplification.
+	wantEq(t, count(column("Zygosity", "name", list{"Homozygous"})), 1)
+	wantEq(t, count(column("Zygosity", "code", list{"2"})), 1)
+	wantEq(t, count(column("StructVarNs", "column1", list{"VALUE1"})), 1)
+	wantEq(t, count(column("MyNamespace", "column2", list{"value2b"})), 1)
+	wantEq(t, count(column("Zygosity", "name", list{"value1"})), 0)
+
+	wantEq(t, count(column("Zygosity", "name", list{"Homozygous", "Heterozygous"})), 2)
+	wantEq(t, count(column("Zygosity", "name", list{"Homozygous"}, list{"Heterozygous"})), 0)
+	wantEq(t, count(column("StructVarNs", "column1", list{"value1"}), column("StructVarNs2", "lorem", list{"ipsum"})), 1)
+	wantEq(t, count(column("Zygosity", "name", list{"value1"}), column("StructVarNs", "column1", list{"value1"})), 0)
+
+	all := filteredCount(t, es0(nil))
+	wantEq(t, count(column("Zygosity", "name", list{"NA"})), all-2)
+	wantEq(t, count(column("Zygosity", "name", list{"NA", "Homozygous"})), all-1)
+	wantEq(t, count(column("Zygosity", "name")), all)
+}
+
 func TestContractNamespaceDataForComparison(t *testing.T) {
 	requireAPI(t)
 	var rows []map[string]any
