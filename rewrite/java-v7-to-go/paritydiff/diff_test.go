@@ -571,6 +571,36 @@ func TestKnownIfNAMultiple(t *testing.T) {
 	}
 }
 
+// TestKnownIfMissingKeyword checks the option of the variant counts: B may
+// lack only the elements of A that have no keyword.
+func TestKnownIfMissingKeyword(t *testing.T) {
+	const (
+		none     = `{"entrezGeneId":7015,"count":6}`
+		current  = `{"entrezGeneId":7015,"keyword":"TERT S496 missense","count":6}`
+		outdated = `{"entrezGeneId":7015,"keyword":"TERT S496 missense","count":5}`
+	)
+	for _, c := range []struct {
+		name, a, b, want string
+	}{
+		{"b empty", "[" + none + "]", "[]", known},
+		{"rest equal", "[" + none + "," + current + "]", "[" + current + "]", known},
+		{"b has an outdated element too", "[" + none + "," + current + "]", "[" + outdated + "," + current + "]", known},
+		{"b lacks an element with a keyword", "[" + none + "," + current + "]", "[]", differs},
+		{"other count", "[" + none + "," + current + "]", "[" + outdated + "]", differs},
+		{"every element of a has a keyword", "[" + current + "]", "[]", differs},
+		{"b has one without a keyword", "[" + none + "]", `[{"entrezGeneId":7015,"count":5}]`, differs},
+	} {
+		rq := request{Name: c.name, Opts: requestOptions{Unordered: true, KnownIfMissingKeyword: "x"}}
+		ra, rb := response{Status: 200, Body: []byte(c.a)}, response{Status: 200, Body: []byte(c.b)}
+		if r := compareResponses(rq, ra, rb, defaultOptions()); r.Outcome != c.want {
+			t.Errorf("%s: %s %q, want %s", c.name, r.Outcome, r.Diffs, c.want)
+		}
+	}
+	if _, err := parseHeader(`n known-if-missing-keyword="Java does not find them"`); err != nil {
+		t.Error(err)
+	}
+}
+
 // TestCloudflareScriptIgnored checks that HTML pages differing only by the
 // script Cloudflare adds are identical.
 func TestCloudflareScriptIgnored(t *testing.T) {

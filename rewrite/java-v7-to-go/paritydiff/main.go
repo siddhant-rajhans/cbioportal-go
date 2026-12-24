@@ -497,6 +497,8 @@ func compareResponses(rq request, ra, rb response, opts compareOptions) result {
 		res.Outcome, res.Known = known, rq.Opts.KnownIfSameShape
 	case rq.Opts.KnownIfNAMultiple != "" && naMultipleOnly(ja, jb, opts):
 		res.Outcome, res.Known = known, rq.Opts.KnownIfNAMultiple
+	case rq.Opts.KnownIfMissingKeyword != "" && missingKeywordOnly(ja, jb, opts):
+		res.Outcome, res.Known = known, rq.Opts.KnownIfMissingKeyword
 	default:
 		res.Outcome = differs
 	}

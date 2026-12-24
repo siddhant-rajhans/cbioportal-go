@@ -29,10 +29,9 @@ func TestContractDiscreteCopyNumberCountSamples(t *testing.T) {
 }
 
 // Variant counts: numberOfSamples is the size of the study's sequenced list;
-// an identifier without a keyword has no row (production's
-// mutation_count_by_keyword stores a missing keyword as the text "null",
-// which `keyword IS NULL` does not match), a repeated identifier one row,
-// and a profile that is not a mutation profile is not found.
+// a repeated identifier has one row, an identifier without a keyword none
+// when all the gene's mutations have one, and a profile that is not a
+// mutation profile is not found.
 func TestContractVariantCountsRows(t *testing.T) {
 	requireAPI(t)
 	var d []map[string]any
@@ -52,6 +51,29 @@ func TestContractVariantCountsRows(t *testing.T) {
 	if resp.StatusCode != 404 {
 		t.Errorf("CNA profile: %d %s", resp.StatusCode, body)
 	}
+}
+
+// An identifier without a keyword counts a gene's mutations without one, such
+// as TERT promoter mutations and some in-frame deletions: the row has the
+// gene's count, a keyword count of 0 and no keyword.
+func TestContractVariantCountsWithoutKeyword(t *testing.T) {
+	requireAPI(t)
+	const profile = "ascn_test_study_mutations"
+	var d []map[string]any
+	post(t, "/api/molecular-profiles/"+profile+"/variant-counts/fetch", []map[string]any{
+		{"entrezGeneId": 7015},
+		{"entrezGeneId": 5295, "keyword": nil},
+		{"entrezGeneId": 5295, "keyword": "PIK3R1 truncating"},
+		{"entrezGeneId": 7015},
+	}, &d)
+	wantEq(t, d, []map[string]any{
+		{"molecularProfileId": profile, "entrezGeneId": 7015.0, "numberOfSamples": 5.0,
+			"numberOfSamplesWithMutationInGene": 5.0, "numberOfSamplesWithKeyword": 0.0},
+		{"molecularProfileId": profile, "entrezGeneId": 5295.0, "numberOfSamples": 5.0,
+			"numberOfSamplesWithMutationInGene": 4.0, "numberOfSamplesWithKeyword": 0.0},
+		{"molecularProfileId": profile, "entrezGeneId": 5295.0, "keyword": "PIK3R1 truncating", "numberOfSamples": 5.0,
+			"numberOfSamplesWithMutationInGene": 4.0, "numberOfSamplesWithKeyword": 1.0},
+	})
 }
 
 // With sample ids, mutation-data-counts answers one item per gene and

@@ -22,12 +22,12 @@ them, go answers as Java does.
 Every fix and every added parameter is listed here, most with a test that
 keeps it working.
 
-**Summary.** The page has 160 entries:
+**Summary.** The page has 161 entries:
 
 | What go does | Entries | Meaning |
 |---|---|---|
 | Copied | 86 | go does the same thing as Java, on purpose. |
-| Fixed in go | 62 | Java gives an error or wrong data, or ignores a paging or sorting parameter, and go gives the right answer. |
+| Fixed in go | 63 | Java gives an error or wrong data, or ignores a paging or sorting parameter, and go gives the right answer. |
 | Added in go | 1 | go accepts a parameter that Java's endpoint does not have, so Java ignores it. Without the parameter, go answers as Java does. |
 | Can't match | 10 | Java gives a random or changing answer, so go cannot give the same one. |
 | Does not apply | 1 | The quirk has no counterpart in go. |
@@ -85,7 +85,7 @@ A few more terms used below:
 
 ## What go fixes
 
-This table collects all 59 fixes in one place (the two trailing-slash
+This table collects all 63 fixes in one place (the two trailing-slash
 entries share a row). It shows what a client gets
 from go that it would not get from Java. Most fixes are in the API. The
 last four are in the importer: go keeps data that Java throws away or
@@ -133,6 +133,7 @@ refuses, or stores less where Java stores empty rows.
 | Generic assay data, `projection=ID` | Java fails with a 500. | go answers with the data. |
 | META on six fetch endpoints | Java ignores META and returns the records without a total count. | go returns an empty body with the total count. |
 | `mutations/fetch` with `sampleMolecularIdentifiers` | Java returns each sample's mutations from every mutation profile of its study, such as the `_uncalled` profile next to `_mutations`. | go returns the mutations of the profiles named. |
+| `variant-counts/fetch` for mutations without a keyword, such as those in the TERT promoter | Java gives no count, so their Cohort column on the patient page is empty. | go gives the number of samples with a mutation in the gene. |
 | `genomic-data-bin-counts` with two profiles | Java puts every gene in the first profile's type and adds an extra NA bin. | go puts each gene in its own profile. |
 | `genomic-data-bin-counts` and `generic-assay-data-bin-counts` with several genes or entities | Java adds one NA bin for the whole request, to one of them, so the others have none. | go gives each gene or entity its own NA bin. |
 | Structural variant pair counts | Java adds earlier pairs' gene panels to later pairs. | go reports each pair's own panels. |
@@ -294,7 +295,8 @@ asks every crawler to stay away and the sitemaps answer 404, whatever
 | `mutations` and `mutations/fetch` of a profile that holds no mutations, such as a copy-number or expression profile, answer 404 with "Molecular profile not found". Only mutation profiles (including uncalled ones) are found. A body that is wrong is answered first. | MutationServiceImpl (`validateMolecularProfile`) | Copied. | TestContractProfileTypeMismatch |
 | `discrete-copy-number` and `discrete-copy-number/fetch` of a profile that is not a discrete copy-number profile answer 404 with "Molecular profile not found". A mutation profile, an expression profile and a continuous copy-number profile are all not found. A body that is wrong is answered first. | DiscreteCopyNumberServiceImpl (`validateMolecularProfile`) | Copied. | TestContractProfileTypeMismatch |
 | A `sampleListId` of another study selects no mutations, no copy-number calls (the default `HOMDEL_AND_AMP` events) and no mutation spectrum, even when the list's sample ids are also samples of the profile's study. Java matches the list to the rows by its internal sample number. Molecular data and the other copy-number events read the list's sample ids instead, so there the same ids do match. | MutationMapper, DiscreteCopyNumberMapper (`sample_list_list`), MolecularDataServiceImpl | Copied. | TestContractSampleListOfAnotherStudy |
-| In variant counts, a missing keyword is stored as the text `"null"`, so a search for an empty keyword never matches. A gene and keyword with no mutations get no row. | VariantCountMapper, `mutation_count_by_keyword` | Copied. | TestContractVariantCountsRows, TestOracleVariantCountsOnlyExistingKeywords |
+| In variant counts, an identifier without a keyword gets no row. A keyword groups similar mutations of a gene, such as `KRAS G12 missense` or `TERT truncating`; TERT promoter mutations and many in-frame deletions have none. The importer counts them, but it stores the missing keyword as the text `"null"`, and the mapper looks for `keyword IS NULL`. This leaves their Cohort column on the patient page empty. | VariantCountMapper; cbioportal-core DaoMutation.calculateMutationCountByKeyword | Fixed in go. When the gene has mutations without a keyword, the row has the gene's count, a keyword count of 0 and no keyword. An empty keyword counts as none. | TestContractVariantCountsWithoutKeyword, known.go |
+| In variant counts, a gene and keyword with no mutations get no row. | VariantCountMapper, `mutation_count_by_keyword` | Copied. | TestContractVariantCountsRows, TestOracleVariantCountsOnlyExistingKeywords |
 | Generic assay entities are sorted by the number their id starts with, then by text. For example, 17-AAG comes last. | GenericAssayMapper | Copied. | TestContractGenericAssayMeta |
 | `generic-assay-meta/fetch` with `searchTerm` keeps the entities whose stable id, NAME or DESCRIPTION contains the term, ignoring case. The term is trimmed first. `%` and `_` in it work as wildcards (`_` is any one character). With `projection=ID` only the stable id is searched, and the wildcards are plain characters. A page's total count counts the matches. The `/api/legacy/` alias ignores `searchTerm`. | GetGenericAssayMetaUseCase, GenericAssayMapper (`ILIKE`) | Copied. | TestGenericAssayMetaSearchTerm, TestGenericAssayMetaSearch |
 | Asking for the gene set hierarchy of a profile that is not a GSVA profile gives a 500. | GenesetHierarchyServiceImpl (IllegalArgumentException) | Copied. | TestContractGenesetHierarchyBody |

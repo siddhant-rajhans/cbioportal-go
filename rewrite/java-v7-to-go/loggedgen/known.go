@@ -17,9 +17,9 @@ import (
 // from production is expected: options appended to the corpus header (an
 // ignore list, known="reason", known-if-empty="reason",
 // known-if-b-fails="reason", known-if-a-subset="reason",
-// known-if-b-subset="reason", known-if-na-multiple="reason" or
-// known-if-mixed-level="reason") and, for ignored
-// keys, a comment with the reason.
+// known-if-b-subset="reason", known-if-na-multiple="reason",
+// known-if-missing-keyword="reason" or known-if-mixed-level="reason") and,
+// for ignored keys, a comment with the reason.
 type expectation struct {
 	match   func(method, path string, query url.Values, body string) bool
 	options string
@@ -819,7 +819,8 @@ var expectations = []expectation{
 	{
 		match: func(m, p string, q url.Values, b string) bool { return m == "POST" && isVariantCounts(p) },
 		options: `known-if-a-subset="Java reads mutation_count_by_keyword, where the importer adds a profile's counts each time it computes them ` +
-			`and never removes the earlier ones, so Java also lists outdated counts; go counts the profile's mutations, which is one of Java's rows (Fixed in go; docs/rewrite/java-quirks.md)"`,
+			`and never removes the earlier ones, so Java also lists outdated counts; go counts the profile's mutations, which is one of Java's rows (Fixed in go; docs/rewrite/java-quirks.md)" ` +
+			`known-if-missing-keyword="Java stores a missing keyword as the text null, which VariantCountMapper does not find, so it has no count for an identifier without a keyword; go answers the gene's count (Fixed in go; docs/rewrite/java-quirks.md)"`,
 	},
 	{
 		match: func(m, p string, q url.Values, b string) bool {
@@ -923,7 +924,7 @@ const alterationEnrichmentsKnown = `known="Java's AlterationEnrichmentUtil gives
 
 // expectationOptions are the header options expect sets; annotate replaces
 // them.
-var expectationOptions = regexp.MustCompile(` (known|known-if-empty|known-if-b-fails|known-if-b-empty|known-if-a-subset|known-if-b-subset|known-if-na-multiple|known-if-mixed-level|known-if-same-sort-values|known-if-same-set|known-if-same-shape)="[^"]*"| ignore=\S+| reltol=\S+| sortvalues=\S+`)
+var expectationOptions = regexp.MustCompile(` (known|known-if-empty|known-if-b-fails|known-if-b-empty|known-if-a-subset|known-if-b-subset|known-if-na-multiple|known-if-missing-keyword|known-if-mixed-level|known-if-same-sort-values|known-if-same-set|known-if-same-shape)="[^"]*"| ignore=\S+| reltol=\S+| sortvalues=\S+`)
 
 // annotate copies a corpus written by this command with the expectations
 // marked as they stand now: the options and comments of earlier

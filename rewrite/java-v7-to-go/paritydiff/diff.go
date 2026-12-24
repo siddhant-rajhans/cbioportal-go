@@ -529,6 +529,23 @@ func naMultipleOnly(a, b any, o compareOptions) bool {
 	return differs
 }
 
+// missingKeywordOnly reports whether array a has elements without a keyword,
+// array b has none, and the other elements of a are all in b, which may have
+// more.
+func missingKeywordOnly(a, b any, o compareOptions) bool {
+	xa, okA := a.([]any)
+	xb, okB := b.([]any)
+	lacksKeyword := func(e any) bool {
+		m, ok := e.(map[string]any)
+		return ok && m["keyword"] == nil
+	}
+	if !okA || !okB || !slices.ContainsFunc(xa, lacksKeyword) || slices.ContainsFunc(xb, lacksKeyword) {
+		return false
+	}
+	d := compareJSON(slices.DeleteFunc(slices.Clone(xa), lacksKeyword), xb, o)
+	return d.Count == 0 || d.aInB()
+}
+
 func countOf(v any) (int64, error) {
 	n, ok := v.(json.Number)
 	if !ok {

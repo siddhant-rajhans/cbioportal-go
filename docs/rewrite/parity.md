@@ -32,7 +32,10 @@ list of API requests to two servers and compares the responses.
   list that is missing some items on one side only. With
   `known-if-a-subset="..."`, every item go answers must also be in Java's
   longer list. With `known-if-b-subset="..."`, every item Java answers must
-  also be in go's longer list. The option `sortvalues=KEY` (or
+  also be in go's longer list. The option `known-if-missing-keyword="..."`
+  is for variant counts: go may answer items without a `keyword` when Java
+  answers none, and every other item must also be in Java's list, which may
+  be longer. The option `sortvalues=KEY` (or
   `sortvalues=KEY:OTHERKEY=VALUE`, to read only objects whose OTHERKEY has
   that value, or `sortvalues=KEY:once`, to read `KEY` once from each list
   of objects that all repeat it, such as the rows of one sample in a clinical

@@ -510,7 +510,7 @@ func (s Server) mutationSpectrumsFetch(w http.ResponseWriter, r *http.Request) {
 type VariantCount struct {
 	MolecularProfileID                string `json:"molecularProfileId"`
 	EntrezGeneID                      int64  `json:"entrezGeneId"`
-	Keyword                           string `json:"keyword"`
+	Keyword                           string `json:"keyword,omitempty"`
 	NumberOfSamples                   int64  `json:"numberOfSamples"`
 	NumberOfSamplesWithMutationInGene int64  `json:"numberOfSamplesWithMutationInGene"`
 	NumberOfSamplesWithKeyword        int64  `json:"numberOfSamplesWithKeyword"`
@@ -613,25 +613,29 @@ func (s Server) variantCountsFetch(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	// VariantCountMapper reads mutation_count_by_keyword, which has a row
-	// only for a gene and keyword some mutation has, once per row. Its rows
-	// for mutations without a keyword hold the text "null", which the
-	// mapper's `keyword IS NULL` never matches: an identifier without a
-	// keyword has no count.
+	// One row for a gene and keyword some mutation has. An identifier without
+	// a keyword stands for the gene's mutations without one, such as those in
+	// the TERT promoter: its row has the gene's count, a keyword count of 0
+	// (as DaoMutation.getMutationEventKeywordCountByGeneticProfileId computes
+	// it) and no keyword.
 	out := make([]VariantCount, 0, len(ids))
 	emitted := map[string]bool{}
 	for _, id := range ids {
 		k := fmt.Sprintf("%d\x00%s", id.EntrezGeneID, id.Keyword)
-		if id.Keyword == "" || keywordCount[k] == 0 || emitted[k] {
+		if keywordCount[k] == 0 || emitted[k] {
 			continue
 		}
 		emitted[k] = true
+		withKeyword := keywordCount[k]
+		if id.Keyword == "" {
+			withKeyword = 0
+		}
 		out = append(out, VariantCount{
 			EntrezGeneID:                      id.EntrezGeneID,
 			Keyword:                           id.Keyword,
 			MolecularProfileID:                mpid,
 			NumberOfSamples:                   total,
-			NumberOfSamplesWithKeyword:        keywordCount[fmt.Sprintf("%d\x00%s", id.EntrezGeneID, id.Keyword)],
+			NumberOfSamplesWithKeyword:        withKeyword,
 			NumberOfSamplesWithMutationInGene: geneCount[id.EntrezGeneID],
 		})
 	}

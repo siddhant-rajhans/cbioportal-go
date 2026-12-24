@@ -190,6 +190,7 @@ func TestExpect(t *testing.T) {
 		{"POST", "/api/clinical-data-counts/fetch", `{"attributes":[]}`, "known-if-mixed-level="},
 		{"POST", "/api/not-ready-yet/clinical-data-enrichments/fetch", `{"groups":[]}`, "known-if-mixed-level="},
 		{"POST", "/api/molecular-profiles/p_mutations/variant-counts/fetch", `[{"entrezGeneId":1956,"keyword":"EGFR A289 missense"}]`, "known-if-a-subset="},
+		{"POST", "/api/molecular-profiles/p_mutations/variant-counts/fetch", `[{"entrezGeneId":7015}]`, "known-if-missing-keyword="},
 	} {
 		got, _ := expect(c.method, c.target, c.body)
 		if (c.want == "") != (got == "") || !strings.Contains(got, c.want) {

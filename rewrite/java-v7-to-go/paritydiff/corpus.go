@@ -48,6 +48,10 @@ type requestOptions struct {
 	// the arrays differ just in the count of NA bins (specialValue "NA"),
 	// B's being a whole multiple of A's.
 	KnownIfNAMultiple string
+	// KnownIfMissingKeyword is the reason of a difference accepted only when
+	// A's array has elements without a keyword and B's has none; every other
+	// element of A must be in B's, which may have more.
+	KnownIfMissingKeyword string
 	// KnownIfMixedLevel is the reason of a difference accepted only when
 	// it lies in clinical attributes that the request's studies define at
 	// different levels (patient in some, sample in others): the elements of
@@ -162,7 +166,8 @@ func parseCorpus(r io.Reader) ([]request, error) {
 // parseHeader parses "name opt opt ..." where the quoted options
 // (known="...", known-if-empty="...", known-if-b-fails="...",
 // known-if-b-empty="...", known-if-a-subset="...", known-if-b-subset="...",
-// known-if-na-multiple="...", known-if-mixed-level="...")
+// known-if-na-multiple="...", known-if-missing-keyword="...",
+// known-if-mixed-level="...")
 // may contain spaces.
 func parseHeader(h string) (request, error) {
 	name, rest, _ := strings.Cut(h, " ")
@@ -175,6 +180,7 @@ func parseHeader(h string) (request, error) {
 		`known-if-b-fails="`: &req.Opts.KnownIfBFails, `known-if-b-empty="`: &req.Opts.KnownIfBEmpty,
 		`known-if-a-subset="`: &req.Opts.KnownIfASubset, `known-if-b-subset="`: &req.Opts.KnownIfBSubset,
 		`known-if-na-multiple="`: &req.Opts.KnownIfNAMultiple, `known-if-mixed-level="`: &req.Opts.KnownIfMixedLevel,
+		`known-if-missing-keyword="`:  &req.Opts.KnownIfMissingKeyword,
 		`known-if-same-sort-values="`: &req.Opts.KnownIfSameSortValues, `known-if-same-set="`: &req.Opts.KnownIfSameSet,
 		`known-if-same-shape="`: &req.Opts.KnownIfSameShape}
 	for rest != "" {
